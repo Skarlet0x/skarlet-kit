@@ -75,6 +75,7 @@ So a skill's description is the most important line in it. It is the trigger.
 | `ml-systems` | training/serving models, drift, feature pipelines |
 | `llmops-eval` | agents, prompts, evals, RAG, token cost |
 | `native-code-standards` | C++ and Python — ownership, UB, type safety |
+| `desktop-app` | GUI architecture, document lifecycle, frozen builds |
 
 ### Operations
 | Skill | Fires when |
