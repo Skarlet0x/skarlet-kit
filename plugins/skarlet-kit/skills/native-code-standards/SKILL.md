@@ -1,11 +1,18 @@
 ---
 name: native-code-standards
-description: Writing and reviewing C++ and Python where correctness and resource safety matter. Use when writing or reviewing C++ or Python code, dealing with memory management, ownership, RAII, undefined behavior, type hints, packaging, or build configuration — and when the user mentions CMake, pointers, segfaults, sanitizers, mypy, or asks for a review of native or Python code.
+description: Writing and reviewing C++ and Python — correctness, resource safety, and clean idiomatic design. Use when writing or reviewing C++ or Python code, designing an API or class, refactoring for readability, dealing with memory management, ownership, RAII, undefined behavior, type hints or packaging, and when the user mentions CMake, pointers, segfaults, sanitizers, mypy, or asks how to make Python or C++ cleaner, more idiomatic, or better structured.
 ---
 
 # Native Code Standards
 
-For deployment checks see `ship-gate` (`references/domains/desktop-native.md`). This is about the code.
+For deployment checks see `ship-gate` (`references/domains/desktop-native.md`); compile speed is `build-performance`; hardware and syscalls are `systems-programming`. This is about the code.
+
+Below are the rules that prevent defects. For **design and readability** — API shape, choosing the right construct, error strategy, naming, and the over-engineering that dominates both languages — read the matching reference:
+
+- `references/python-idioms.md`
+- `references/cpp-idioms.md`
+
+Read one of those whenever the task is "make this cleaner" rather than "make this correct".
 
 ---
 

@@ -7,6 +7,8 @@ description: Architecture and UX for native desktop applications — Qt/PySide, 
 
 Packaging, signing and distribution are in `ship-gate` (`references/domains/desktop-native.md`); language-level rules are in `native-code-standards`. This is the application itself.
 
+Using Qt or PySide? `references/qt-patterns.md` carries the toolkit mechanics behind these rules — object ownership (the PySide parent/refcount collision that makes dialogs vanish), signals and slots, the two correct threading patterns, model/view, and headless testing.
+
 Desktop apps fail differently from web apps in three ways worth holding onto: **there is no server to look at when something breaks**, **the user's unsaved work lives only in your process**, and **a frozen window is indistinguishable from a crash**.
 
 ## Never block the UI thread
@@ -52,6 +54,17 @@ A document format is a permanent API. Once a user has saved a file, you are resp
 - On load, read the version first and branch. Refuse a newer version with a clear message rather than misparsing it.
 - Prefer adding optional fields over changing existing ones. Preserve unknown fields on round-trip where the format allows, so an older build does not silently strip data written by a newer one.
 - Keep a fixture file per released version in the test suite, and assert each still opens. This is the only way to know you have not broken it.
+
+## Undo, and why it beats confirmation
+
+For anything document-shaped, undo is not a feature — it is the error-handling strategy. A user who can undo does not need to be careful, and does not need a dialog asking whether they meant it.
+
+- **Implement edits as commands**, each knowing how to apply and how to reverse itself. Push onto an undo stack; redo is popping the other way. Most toolkits ship one (`QUndoStack`, `QUndoCommand`).
+- **Every user-visible mutation goes through the stack.** One that does not silently corrupts history — undo past it produces a state that never existed, which is worse than no undo at all.
+- Merge trivially repeated commands (typing, dragging) so one undo does not rewind one character.
+- The stack's clean marker is your dirty state — that is exactly what it is for.
+- **Prefer undo to a confirmation dialog.** Confirmations are clicked through reflexively and do not prevent the mistake; undo actually reverses it. Reserve dialogs for the genuinely irreversible.
+- Name commands ("Undo Delete Section") so the menu says what will happen.
 
 ## Platform integration
 
