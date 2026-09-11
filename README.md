@@ -41,6 +41,18 @@ So a skill's description is the most important line in it. It is the trigger.
 | `security-gate` | auth, input handling, migrations, endpoints, "is this safe" |
 | `maintainability-review` | PR review, refactoring, "does this look right" |
 | `tdd-loop` | writing tests, fixing a bug, coverage questions |
+| `debugging` | something is broken, intermittent, or "still broken" |
+| `incident-response` | production is down, writing a postmortem |
+
+### Building
+| Skill | Fires when |
+|---|---|
+| `database-design` | schema, queries, indexes, N+1, pagination |
+| `frontend-data-layer` | fetching, caching, mutations, loading states |
+| `forms-validation` | any form, validation, submit handling |
+| `performance` | something is slow, profiling, budgets |
+| `dependency-management` | adding, upgrading or auditing a package |
+| `i18n` | translations, locale, multilingual UI |
 
 ### Compliance & UI
 | Skill | Fires when |
@@ -48,6 +60,7 @@ So a skill's description is the most important line in it. It is the trigger.
 | `privacy-consent` | policies, cookie banners, GDPR, sensitive data |
 | `a11y-contrast` | accessibility, WCAG, contrast, keyboard nav |
 | `design-preferences` | building or restyling any UI |
+| `web-standards` | SEO, metadata, Core Web Vitals, SPA routing |
 
 ### Design & architecture
 | Skill | Fires when |
