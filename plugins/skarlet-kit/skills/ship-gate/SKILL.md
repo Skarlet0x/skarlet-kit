@@ -90,6 +90,21 @@ See the `a11y-contrast` skill for the full pass and the contrast script. Blockin
 - Keyboard-operable throughout; focus always visible.
 - Contrast **computed, not eyeballed**, including opacity-modified values which no token-level audit can see.
 
+### Attack your own app — `[public]`
+Before opening to anonymous traffic, spend thirty minutes trying to break it as an attacker would. This finds more than any checklist:
+- Log in as user A, then request user B's records by changing an id.
+- Call every authenticated endpoint with no session, and with the public/anon key.
+- Query tables directly with the public key rather than trusting the policy list.
+- Submit a form twice quickly; submit it with the client-side validation bypassed.
+- Hammer login and signup — does anything rate limit?
+- Read the deployed JS bundle for keys and internal endpoints.
+- Enumerate routes: `/debug`, `/admin`, `/test`, `/api`. What answers?
+
+### Commerce — `[beta]`, if money changes hands
+- Refund and cancellation policy exists, is reachable, and matches what the payment provider enforces.
+- Prices, currency and tax display correctly for the audiences you sell to.
+- Nothing fabricated presented as genuine — reviews, testimonials, counts, or endorsements.
+
 ### Release mechanics — `[internal]`
 - Working tree clean; deploy targets the intended commit.
 - CI green, and CI actually gates merges.

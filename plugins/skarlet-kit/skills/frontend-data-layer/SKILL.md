@@ -81,6 +81,10 @@ Every async surface needs all four states designed: **loading, empty, error, suc
 - Handle reconnect: refetch on resubscribe, because events during the gap are lost.
 - Unsubscribe on unmount. A leaked subscription per mount is a slow memory and quota leak that only shows up in long sessions.
 
+## A note on unlabelled controls
+
+Not strictly data-layer, but it is the most common complaint about AI-assisted UIs and it belongs somewhere: **an icon-only control with no label and no tooltip is a guessing game.** An `aria-label` satisfies a screen reader and does nothing for a sighted user hovering over an ambiguous glyph. Give icon-only controls a visible label, or a tooltip, or both — and reserve bare icons for the handful that are genuinely universal (close, back, search). See `a11y-contrast` for the accessibility half.
+
 ## Review output
 
 Report, in order: state that should be server or URL state but is in components; list queries with no bound; mutations missing pending, error or invalidation; per-row requests; and missing empty states. Count query hooks against mutation hooks — a large gap is a reliable signal that the write paths were never finished.

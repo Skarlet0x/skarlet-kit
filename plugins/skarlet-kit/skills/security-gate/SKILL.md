@@ -29,6 +29,15 @@ These are the ones found repeatedly in real audits:
 - Grep every migration for `USING (true)`, `FOR SELECT TO anon`, `GRANT ... TO public`. Each needs written justification.
 - **Public storage buckets serve over CDN regardless of RLS.** Dropping an object policy does not make a bucket private.
 
+**The two-minute verification, done in the live dashboard rather than the code:**
+
+1. **Tables list → the RLS column.** Anything holding user data showing RLS disabled is readable by anyone with the public key. That key ships inside the app; it is not a secret.
+2. **Open each policy.** A condition of `true` — or any condition that never mentions the current user (`auth.uid()` or equivalent) — means RLS reads as "enabled" while letting every signed-in user read everyone's rows. This looks safe on the tables list, which is why it survives.
+3. **Open the security advisor.** The platform flags a large share of this automatically, and almost nobody opens that tab.
+4. **Grep the whole project for the service-role key name.** It may appear in server or edge code only — never in a component, never in anything bundled. That key bypasses RLS entirely, so in a browser bundle it is a full database compromise.
+
+This exact pattern has a CVE (CVE-2025-48757) and is the most common serious finding in AI-assisted apps. None of it shows up in a demo; all of it shows up when real users arrive.
+
 ## 2. Untrusted input at every boundary
 
 - SQL built by concatenation or template literal — parameterize.
@@ -44,6 +53,8 @@ Every endpoint reachable without a session gets its own pass, because this is wh
 
 - **An unauthenticated function that sends email must not take a URL or domain from the request body.** It becomes a DKIM-signed phishing relay from your own domain. Hardcode it, or allowlist.
 - **Anything unauthenticated doing privileged work** (holding a service-role client, writing data, calling a paid API) **needs a rate limit**, or it is a resource-exhaustion and cost-amplification vector.
+- **A per-IP limit is one layer, and the first one defeated.** A distributed attack walks straight through it. For anything genuinely exposed, read `references/abuse-defense.md` — identity-based limiting, fingerprinting, challenge-before-block, ASN blocking and progressive penalties.
+- **Debug and diagnostic routes left open.** `/debug`, `/admin`, `/test`, a health endpoint leaking config, an API explorer. These get added during development and nobody removes them. Enumerate what is routable in production.
 - CORS is not `*` on anything authenticated or side-effecting.
 
 ## 4. Secrets
@@ -52,6 +63,8 @@ Every endpoint reachable without a session gets its own pass, because this is wh
 - Secrets in a client-exposed namespace (`VITE_*`, `NEXT_PUBLIC_*`, app bundles). These ship to every user.
 - Secrets in logs, error messages, and crash reports. The error paths leak more often than the happy path.
 - A committed secret is compromised: the fix is rotation. Removing the file does not remove it from history.
+- **Rotate on a schedule, not only after a leak.** Pick an interval (90 days is a common default) and verify rotation can happen **without downtime** — support two valid credentials during the overlap. A credential that cannot be rotated without an outage will not be rotated.
+- **Separate credentials per environment.** Development, staging and production never share keys or configuration. A staging key with production access makes every environment as sensitive as production.
 
 ## 5. Authentication and session
 
@@ -59,6 +72,9 @@ Every endpoint reachable without a session gets its own pass, because this is wh
 - Session rotated at login, not fixed.
 - Password reset and email change: single-use, expiring, bound to one account.
 - JWT verified with a pinned algorithm. Letting the token choose is forgery.
+- **Offer a second factor** (TOTP or WebAuthn) for anything holding money, personal data, or admin rights. Not having one is a decision; make it deliberately.
+- **Password rules: length and a breach check, not composition.** Enforcing uppercase-number-symbol patterns pushes users toward `Password1!` and predictable variants. Modern guidance is a long minimum, a check against known-breached passwords, and no forced periodic rotation.
+- Uniform responses and timing across "no such user" and "wrong password", in login *and* password reset, or the endpoint is a user-enumeration oracle.
 
 ## 6. Dependencies
 
