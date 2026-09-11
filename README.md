@@ -1,0 +1,89 @@
+# skarlet-kit
+
+Personal engineering standards as Claude Code skills. One install per machine, and every project gets the same gates.
+
+## Install
+
+```
+/plugin marketplace add Skarlet0x/skarlet-kit
+/plugin install skarlet-kit@skarlet-kit
+```
+
+Then restart Claude Code. Updates come through git — re-run `/plugin` to pull them.
+
+## Why skills instead of markdown
+
+Everything in a `CLAUDE.md` is in context on **every turn**. A 500-line standards document there buries the signal and degrades accuracy on every trivial question.
+
+Skills load only when their `description` matches what you are doing. That is the whole architecture:
+
+| Layer | Loads | Holds |
+|---|---|---|
+| `CLAUDE.md` | always | ~40 lines: stack, commands, hard rules |
+| Skill | when triggered | the standard itself |
+| `references/` | when the skill reads it | the long tail |
+
+So a skill's description is the most important line in it. It is the trigger.
+
+## Skills
+
+### Shipping
+| Skill | Fires when |
+|---|---|
+| `ship-gate` | deploying, releasing, "is this ready to ship" |
+| `post-deploy-verify` | just deployed, "did that work", "should I roll back" |
+
+`ship-gate` is phase-aware — `internal`, `beta`, `public` — because a flat 90-item list gets skimmed and a tiered one gets used. It loads one domain file per platform: `web`, `android`, `desktop-electron`, `desktop-native` (Python/C++), `service`, `data`, `llmops`.
+
+### Correctness & safety
+| Skill | Fires when |
+|---|---|
+| `security-gate` | auth, input handling, migrations, endpoints, "is this safe" |
+| `maintainability-review` | PR review, refactoring, "does this look right" |
+| `tdd-loop` | writing tests, fixing a bug, coverage questions |
+
+### Compliance & UI
+| Skill | Fires when |
+|---|---|
+| `privacy-consent` | policies, cookie banners, GDPR, sensitive data |
+| `a11y-contrast` | accessibility, WCAG, contrast, keyboard nav |
+| `design-preferences` | building or restyling any UI |
+
+### Domains
+| Skill | Fires when |
+|---|---|
+| `data-quality` | pipelines, ETL, schemas, "why don't the numbers match" |
+| `llmops-eval` | agents, prompts, evals, RAG, token cost |
+
+### Setup
+| Skill | Fires when |
+|---|---|
+| `project-bootstrap` | new repo, setting up CLAUDE.md |
+
+## The contrast script
+
+`skills/a11y-contrast/scripts/contrast.mjs` computes WCAG ratios and **self-validates before reporting** — white on black must return exactly 21:1, `#767676` on white 4.54:1. If those fail, every other number would be wrong too, so it refuses to run.
+
+```bash
+node contrast.mjs --selftest
+node contrast.mjs "0 0% 50%" "0 0% 3%"              # hex, rgb, oklch, hsl, shadcn triplets
+node contrast.mjs "0 0% 50%" "0 0% 3%" --alpha 0.6  # the opacity case
+node contrast.mjs --file src/index.css
+```
+
+The `--alpha` flag exists because opacity modifiers like `text-muted-foreground/60` never appear in your CSS variables, so no token-level audit can see them — and they land around 2.5:1 against a 4.5:1 requirement.
+
+## Where this came from
+
+The checklists generalize [dev-practices](https://github.com/Skarlet0x/dev-practices), plus audit findings across several real repos. Items there marked 🔎 exist because that exact failure was found in production code, not because they sound sensible. Those are the ones worth not skipping.
+
+## Maintaining it
+
+- After a deploy breaks something a gate did not catch, **add the item.** That is the most valuable line the list will ever get.
+- An item unticked for two quarters is noise — do it or delete it.
+- A skill nobody triggers is dead weight. Fix the description or remove the skill.
+- Keep it small enough to actually revise. A few maintained skills beat twenty stale ones.
+
+## License
+
+Personal use. No warranty — these are opinions that have been expensive to learn.
