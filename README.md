@@ -76,10 +76,13 @@ So a skill's description is the most important line in it. It is the trigger.
 | `llmops-eval` | agents, prompts, evals, RAG, token cost |
 | `native-code-standards` | C++ and Python — ownership, UB, type safety |
 | `desktop-app` | GUI architecture, document lifecycle, frozen builds |
+| `systems-programming` | devices, serial/USB, syscalls, DMA, real-time |
+| `build-performance` | slow compiles, incremental builds, link time |
 
 ### Operations
 | Skill | Fires when |
 |---|---|
+| `git-workflow` | committing, branching, merging, tagging, undoing |
 | `ci-cd` | pipelines, branching, staging, "CI keeps failing" |
 | `monitoring-alerting` | metrics, traces, SLOs, alert design, drift |
 
