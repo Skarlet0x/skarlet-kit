@@ -1,6 +1,6 @@
 # Lessons Learned
 
-Every item here comes from an actual audit finding in one of my own repos, generalised into the rule I want to follow next time. The 🔎 markers in [pre-deployment.md](../checklists/pre-deployment.md) point back here.
+Every item here comes from an actual audit finding in one of my own repos, generalised into the rule I want to follow next time. The 🔎 markers in [pre-deployment.md](pre-deployment.md) point back here.
 
 ---
 

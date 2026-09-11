@@ -1,11 +1,13 @@
 # Post-Deployment Checklist
 
-Work through sections 1–3 immediately after a deploy goes live, then revisit the rest over the following days. The goal is to catch failures that only appear in production — wrong env vars, broken redirects, trackers firing when they shouldn't.
+The full itemized list behind the `post-deploy-verify` skill. Work through sections 1-3 immediately after a deploy goes live, then revisit the rest over the following days.
+
+Items carry the kit's phase tags - `[internal]`, `[beta]`, `[public]` - blocking at that phase and every phase after it. The goal is to catch failures that only appear in production — wrong env vars, broken redirects, trackers firing when they shouldn't.
 
 ## 1. First Five Minutes — Smoke Test
 
-- [ ] **[Blocker]** Production URL loads over HTTPS with no certificate warning.
-- [ ] **[Blocker]** Hard refresh with cache disabled — confirm you're seeing the new build, not a cached one.
+- [ ] `[internal]` Production URL loads over HTTPS with no certificate warning.
+- [ ] `[internal]` Hard refresh with cache disabled — confirm you're seeing the new build, not a cached one.
 - [ ] Browser console on the live site: no red errors, no failed requests, no CSP violations.
 - [ ] Primary user journey works end-to-end against production (signup → core action → confirmation).
 - [ ] Login, logout, and password reset work against the production auth provider.
@@ -26,7 +28,7 @@ Work through sections 1–3 immediately after a deploy goes live, then revisit t
 
 The section most often skipped, and the one regulators actually look at. All of it is done in a **fresh incognito window** with DevTools open.
 
-- [ ] **[Blocker]** Before touching the consent banner: check Network and Application → Cookies. No analytics, pixel, or marketing request should have fired, and no non-essential cookie should be set.
+- [ ] `[beta]` Before touching the consent banner: check Network and Application → Cookies. No analytics, pixel, or marketing request should have fired, and no non-essential cookie should be set.
 - [ ] Click **Reject** — trackers still don't fire, and the rejection survives a reload.
 - [ ] Click **Accept** — the trackers now *do* fire. If nothing changes between accept and reject, the consent flow isn't wired to anything.
 - [ ] Toggle an individual category (Analytics on, Marketing off) and confirm the behaviour differs. Granular UI that produces identical network traffic either way is a false claim.

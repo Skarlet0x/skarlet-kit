@@ -63,10 +63,18 @@ So a skill's description is the most important line in it. It is the trigger.
 | `llmops-eval` | agents, prompts, evals, RAG, token cost |
 | `native-code-standards` | C++ and Python — ownership, UB, type safety |
 
+### Operations
+| Skill | Fires when |
+|---|---|
+| `ci-cd` | pipelines, branching, staging, "CI keeps failing" |
+| `monitoring-alerting` | metrics, traces, SLOs, alert design, drift |
+
 ### Setup
 | Skill | Fires when |
 |---|---|
 | `project-bootstrap` | new repo, setting up CLAUDE.md |
+
+Background reading that explains the *why* behind these rules is in [CURRICULUM.md](CURRICULUM.md).
 
 ## Sources worth knowing
 

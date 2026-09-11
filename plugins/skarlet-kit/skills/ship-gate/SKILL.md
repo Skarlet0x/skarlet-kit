@@ -120,6 +120,17 @@ VERDICT: BLOCKED / SHIP WITH RISK / CLEAR
 
 Close with the exact next command, or the exact file and line to fix. If the user chooses to skip the gate, that is their call: name what is being skipped and proceed.
 
+## Reading the reference lists
+
+`references/pre-deployment.md` and `post-deployment.md` are the full itemized versions. Two conventions in them:
+
+- **🔎 marks an item that exists because that exact failure was found in a real audit**, not because it sounds sensible. Those are the ones worth not skipping.
+- Phase tags `[internal]` / `[beta]` / `[public]` block at that phase and every phase after. Untagged items are judgement calls.
+
 ## Keeping the gate honest
 
-After any deploy that broke something this gate did not catch, add the item. That is the most valuable line the list will ever get. When an item has sat unchecked for two quarters, either do it or delete it — a permanent backlog item trains you to skim.
+- **Don't run every item on every deploy.** That is how a checklist becomes theatre. The phase tags exist so a long list stays survivable — a tiered list gets used, a flat one gets skimmed.
+- **Automate anything a machine can verify.** Typecheck, lint, `npm audit`, migration replay against a clean database, Lighthouse budgets — all of that belongs in the pipeline, not in a list a human walks. See the `ci-cd` skill. **This gate is for what CI cannot check.** Every item you automate is one fewer chance to skim past something that mattered.
+- **Delete items that do not apply.** A static marketing site has no row-level-security section.
+- **After any deploy that broke something this gate missed, add the item.** That is the most valuable line the list will ever get.
+- When an item has sat unchecked for two quarters, either do it or delete it — a permanent backlog item trains you to skim.

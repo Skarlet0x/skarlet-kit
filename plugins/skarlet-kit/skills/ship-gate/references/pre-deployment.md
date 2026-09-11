@@ -1,12 +1,14 @@
 # Pre-Deployment Checklist
 
-Run through this before every production deploy of a web app. Items marked **[Blocker]** should stop a release; the rest are judgement calls.
+The full itemized list behind the `ship-gate` skill. Originally written for web apps; the universal items apply everywhere, and the domain files in `domains/` carry what is stack-specific.
 
-Items marked 🔎 exist because a real audit of one of my own repos found that exact failure — see [lessons-learned.md](../guides/lessons-learned.md).
+Items carry the kit's phase tags — `[internal]`, `[beta]`, `[public]` — and block at that phase **and every phase after it**. Untagged items are judgement calls. See the `ship-gate` skill for what each phase means.
+
+Items marked 🔎 exist because a real audit of one of my own repos found that exact failure — see [lessons-learned.md](lessons-learned.md).
 
 ## 1. Build & Configuration
 
-- [ ] **[Blocker]** Production build completes with no errors (`npm run build` / `bun run build`).
+- [ ] `[internal]` Production build completes with no errors (`npm run build` / `bun run build`).
 - [ ] TypeScript typecheck passes with no new errors (`tsc --noEmit`).
 - [ ] Linter passes, or every remaining warning is deliberate and documented.
 - [ ] No `console.log` / `debugger` statements left in shipped code paths.
@@ -16,9 +18,9 @@ Items marked 🔎 exist because a real audit of one of my own repos found that e
 
 ## 2. Secrets & Environment
 
-- [ ] **[Blocker]** No secrets committed to the repo — scan the diff, not just the filenames.
+- [ ] `[internal]` No secrets committed to the repo — scan the diff, not just the filenames.
 - [ ] 🔎 `.env` is in `.gitignore` and **not tracked by git**. Verify with `git ls-files | grep env` rather than assuming — a `.gitignore` entry does nothing for a file that was already committed.
-- [ ] **[Blocker]** Only public-safe keys are exposed to the client bundle. Anything prefixed `VITE_`, `NEXT_PUBLIC_`, etc. is *public* — confirm each one is meant to be.
+- [ ] `[internal]` Only public-safe keys are exposed to the client bundle. Anything prefixed `VITE_`, `NEXT_PUBLIC_`, etc. is *public* — confirm each one is meant to be.
 - [ ] Service-role / admin keys exist only in server-side or edge-function environments, never in client code.
 - [ ] All required env vars are set in the production environment (not just locally).
 - [ ] `.env.example` documents every required variable without real values.
@@ -26,9 +28,9 @@ Items marked 🔎 exist because a real audit of one of my own repos found that e
 
 ## 3. Database & Backend
 
-- [ ] **[Blocker]** Migrations run cleanly against a copy of production data, not just an empty dev DB. Best version of this: have CI spin up a clean database and replay every migration from zero on each PR.
-- [ ] **[Blocker]** Row Level Security (or equivalent authorization) is enabled on every table holding user data, with policies actually tested. RLS enabled with no policy denies everything; RLS off means everything is readable.
-- [ ] 🔎 **[Blocker]** Grep every migration for permissive policies — `USING (true)`, `FOR SELECT TO anon`, `GRANT ... TO public`. A policy like "anyone can view bookings for published events" will expose every attendee's name and email to anyone holding the public anon key.
+- [ ] `[beta]` Migrations run cleanly against a copy of production data, not just an empty dev DB. Best version of this: have CI spin up a clean database and replay every migration from zero on each PR.
+- [ ] `[internal]` Row Level Security (or equivalent authorization) is enabled on every table holding user data, with policies actually tested. RLS enabled with no policy denies everything; RLS off means everything is readable.
+- [ ] 🔎 `[internal]` Grep every migration for permissive policies — `USING (true)`, `FOR SELECT TO anon`, `GRANT ... TO public`. A policy like "anyone can view bookings for published events" will expose every attendee's name and email to anyone holding the public anon key.
 - [ ] 🔎 Re-verify policies in the live dashboard, not just in migration files. A policy dropped in migration 12 can be silently reintroduced by migration 30; only the live state is authoritative.
 - [ ] Destructive migrations (drop column, drop table, type narrowing) have a backup taken immediately before.
 - [ ] A rollback path exists for this migration, and you know what it is.
@@ -46,14 +48,14 @@ Items marked 🔎 exist because a real audit of one of my own repos found that e
 
 ## 5. Privacy & Legal Compliance
 
-- [ ] **[Blocker]** Privacy Policy and Terms of Service exist and are reachable from the footer.
-- [ ] 🔎 **[Blocker]** No page is still a self-declared placeholder. Grep the legal routes for `placeholder`, `will define`, `will explain`, `Lorem`, `[Company Name]`, `[insert`. Shipping a Terms page whose own text says "replace this before public registration" means you have no enforceable terms at all.
-- [ ] 🔎 **[Blocker]** **The named third parties in the policy match the actual stack.** Walk the list: hosting provider, database, auth provider, email sender, payment processor, font CDN, geocoding/lookup APIs, AI APIs. Every one that receives user data gets named; every one named must actually be in use. Policies inherited from a template routinely name a payment processor you never integrated while omitting the database that holds everything.
+- [ ] `[beta]` Privacy Policy and Terms of Service exist and are reachable from the footer.
+- [ ] 🔎 `[beta]` No page is still a self-declared placeholder. Grep the legal routes for `placeholder`, `will define`, `will explain`, `Lorem`, `[Company Name]`, `[insert`. Shipping a Terms page whose own text says "replace this before public registration" means you have no enforceable terms at all.
+- [ ] 🔎 `[beta]` **The named third parties in the policy match the actual stack.** Walk the list: hosting provider, database, auth provider, email sender, payment processor, font CDN, geocoding/lookup APIs, AI APIs. Every one that receives user data gets named; every one named must actually be in use. Policies inherited from a template routinely name a payment processor you never integrated while omitting the database that holds everything.
 - [ ] 🔎 Fonts, maps, and autocomplete APIs called directly from the browser send the user's IP to that third party on every page load. Either disclose them or self-host them. Google Fonts is the usual offender.
 - [ ] 🔎 **The policy doesn't over-claim either.** Don't describe "analytics cookies" and "marketing cookies" you never implemented — it invents a compliance obligation you aren't meeting and misrepresents your own product.
 - [ ] "Last updated" dates reflect the current content, and are consistent across all legal pages for the same entity.
 - [ ] Contact method for privacy requests is a real, monitored address.
-- [ ] **[Blocker]** Cookie consent actually gates the trackers it claims to gate — analytics must not fire before consent. A banner that only hides itself on click is not consent.
+- [ ] `[beta]` Cookie consent actually gates the trackers it claims to gate — analytics must not fire before consent. A banner that only hides itself on click is not consent.
 - [ ] 🔎 If a granular consent modal offers Necessary/Analytics/Marketing toggles, something downstream must actually **read** those booleans and act on them. Writing preferences to `localStorage` that nothing ever consumes is theater, and worse than no banner at all because it's a documented false claim.
 - [ ] 🔎 The dismiss/`X` path records a choice too — closing the banner without recording anything means the state is indistinguishable from "never asked," so it will re-prompt forever or silently default to allowed.
 - [ ] Rejecting is as easy as accepting. No pre-ticked boxes, no "Accept All" styled as a button next to "Manage" styled as a faint link.
