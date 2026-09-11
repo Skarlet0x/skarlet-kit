@@ -13,6 +13,9 @@ For Electron and Tauri, use `desktop-electron.md` instead.
 
 ## Updates
 
+> Hosting, feeds, signing options and per-stack updaters are in the `desktop-app` skill (`references/distribution.md`). The gate items below are what must be true at release time.
+
+
 - Auto-update tested by updating **from the previous released version**, not by reading the config.
 - Update feed over HTTPS with signature verification. An unsigned update channel is remote code execution by design.
 - A failed update leaves a working installation. Test by interrupting one.

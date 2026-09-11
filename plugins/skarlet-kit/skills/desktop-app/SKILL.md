@@ -7,6 +7,8 @@ description: Architecture and UX for native desktop applications — Qt/PySide, 
 
 Packaging, signing and distribution are in `ship-gate` (`references/domains/desktop-native.md`); language-level rules are in `native-code-standards`. This is the application itself.
 
+Shipping it to machines you do not control? `references/distribution.md` covers hosting artifacts, the update feed, code signing (both the 2023 hardware-key rule and the 2024 change that makes EV certificates largely pointless), per-stack updaters, and the rules an updater must follow so a failed update never leaves someone without a working app.
+
 Using Qt or PySide? `references/qt-patterns.md` carries the toolkit mechanics behind these rules — object ownership (the PySide parent/refcount collision that makes dialogs vanish), signals and slots, the two correct threading patterns, model/view, and headless testing.
 
 Desktop apps fail differently from web apps in three ways worth holding onto: **there is no server to look at when something breaks**, **the user's unsaved work lives only in your process**, and **a frozen window is indistinguishable from a crash**.
