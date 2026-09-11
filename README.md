@@ -49,16 +49,38 @@ So a skill's description is the most important line in it. It is the trigger.
 | `a11y-contrast` | accessibility, WCAG, contrast, keyboard nav |
 | `design-preferences` | building or restyling any UI |
 
+### Design & architecture
+| Skill | Fires when |
+|---|---|
+| `architecture-review` | system design, service boundaries, API contracts, scaling |
+| `repo-structure` | new repo, "where does this file go", reorganizing |
+
 ### Domains
 | Skill | Fires when |
 |---|---|
 | `data-quality` | pipelines, ETL, schemas, "why don't the numbers match" |
+| `ml-systems` | training/serving models, drift, feature pipelines |
 | `llmops-eval` | agents, prompts, evals, RAG, token cost |
+| `native-code-standards` | C++ and Python — ownership, UB, type safety |
 
 ### Setup
 | Skill | Fires when |
 |---|---|
 | `project-bootstrap` | new repo, setting up CLAUDE.md |
+
+## Sources worth knowing
+
+The domain skills distill rule-shaped sources rather than link lists:
+
+| Source | Feeds |
+|---|---|
+| [Google, Rules of ML](https://developers.google.com/machine-learning/guides/rules-of-ml) + [ML Test Score](https://research.google/pubs/the-ml-test-score-a-rubric-for-ml-production-readiness-and-technical-debt-reduction/) | `ml-systems` |
+| [C++ Core Guidelines](https://github.com/isocpp/CppCoreGuidelines) | `native-code-standards` |
+| [The Twelve-Factor App](https://12factor.net) | `architecture-review` |
+| [Pitchfork layout](https://github.com/vector-of-bool/pitchfork), PyPA `src/` layout | `repo-structure` |
+| OWASP Top 10:2025, ASVS 5.0 | `security-gate` |
+
+Curated "awesome-*" lists were deliberately not used. They index tools, and a tool list does not convert into a rule you can check.
 
 ## The contrast script
 
