@@ -31,9 +31,10 @@ The phase model exists because a flat 90-item list gets skimmed and a tiered one
 | LLM / agent feature | `references/domains/llmops.md` |
 | Desktop — Python / C++ / Qt | `references/domains/desktop-native.md` |
 | Desktop — Electron / Tauri | `references/domains/desktop-electron.md` |
-| Android | `references/domains/android.md` |
+| Android — Kotlin native | `references/domains/android-kotlin.md` |
+| Android — React + Capacitor | `references/domains/android-capacitor.md` **plus** `web.md` **plus** `android-kotlin.md` |
 
-A release often spans two: a web app with an agent feature reads `web.md` and `llmops.md`. Read both, not the nearest one.
+A release often spans several: a web app with an agent feature reads `web.md` and `llmops.md`. **A Capacitor app is always three files** — it inherits every web failure, every native store requirement, and the hybrid-specific traps on top. Read them all, not the nearest one.
 
 Deep material lives in two more files, loaded only when relevant:
 - `references/pre-deployment.md` — the full itemized list. Read it when the user wants the complete walk rather than a fast gate.

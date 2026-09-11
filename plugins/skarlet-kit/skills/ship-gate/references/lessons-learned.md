@@ -41,7 +41,7 @@ Three separate defects in one component:
 
 ## A boolean is not Article 9 consent
 
-**What happened:** an app that accepts medical documents stored `medical_ok` and `consent_ok` as plain booleans.
+**What happened:** an app handling special-category health data stored consent as plain boolean columns.
 
 **The rule:** health data (and biometric, precise location, children's data) needs explicit consent with a recorded purpose, the policy version consented to, a timestamp, and a working withdrawal path. A `true` in a column proves none of that. Identify sensitive categories at schema-design time, because retrofitting the consent record means re-consenting every existing user.
 
@@ -49,7 +49,7 @@ Three separate defects in one component:
 
 ## Strip sensitive fields at the view layer, not the UI layer
 
-**What happened (done right, worth copying):** an app needed to show fighter ages publicly. Rather than fetching `date_of_birth` and formatting it client-side, the database views expose a derived `age` integer and omit `date_of_birth` entirely. The raw date never leaves the server.
+**What happened (done right, worth copying):** an app needed to display user ages publicly. Rather than fetching `date_of_birth` and formatting it client-side, the database views expose a derived `age` integer and omit `date_of_birth` entirely. The raw date never leaves the server.
 
 **The rule:** if the client doesn't need the precise value, the API shouldn't return it. Deriving in the view is one line of SQL and removes a whole class of leak — including leaks through the browser devtools, API responses, and any client-side logging you forget about.
 
@@ -57,7 +57,7 @@ Three separate defects in one component:
 
 ## Permissive RLS policies come back
 
-**What happened:** early migrations created public `SELECT` policies letting anyone with the public anon key read every booking name and email for published events, plus the entire newsletter subscriber list. Later migrations dropped them. The same class of mistake recurred several times across the migration history.
+**What happened:** early migrations created public `SELECT` policies letting anyone holding the public anon key read every attendee name and email attached to published records, plus an entire mailing list. Later migrations dropped them. The same class of mistake recurred several times across the migration history.
 
 **The rule:** migration files are a *log*, not a *state*. A policy dropped in migration 12 can be reintroduced by migration 30, and reading the folder top-to-bottom won't make that obvious. Verify authorization against the live database, and treat any `USING (true)` or grant to `anon`/`public` as requiring an explicit written justification.
 

@@ -11,7 +11,7 @@ Quality review, not a bug hunt — use `security-gate` for vulnerabilities. The 
 
 The highest-yield check in this whole skill, because it finds defects that pass every test and look correct in review.
 
-**Handlers that report success without doing anything.** Grep submit handlers for a success toast or a `setState(confirmed)` with no `await`, `fetch`, `rpc` or mutation anywhere in scope. A real production booking form told users "a calendar invitation has been sent" while making zero network requests and discarding the booking entirely. Cheap static check, enormous yield:
+**Handlers that report success without doing anything.** Grep submit handlers for a success toast or a `setState(confirmed)` with no `await`, `fetch`, `rpc` or mutation anywhere in scope. A production submit handler once told users their request had been confirmed and a notification sent, while making zero network requests and discarding the submission entirely. Cheap static check, enormous yield:
 
 ```bash
 grep -rn "toast.success\|setSubmitted(true)\|setConfirmed(true)" src/ -A6 -B12 | grep -L "await\|fetch\|mutate\|rpc"
@@ -37,7 +37,7 @@ Related patterns worth the same suspicion:
 ## Dead weight
 
 - Dead code removed rather than commented out — version control already remembers it.
-- Dependencies in the manifest that nothing imports.
+- **Dependencies in the manifest that nothing imports.** Cheap check with real yield: for each dependency, grep for an import of it and flag any with zero hits. This catches abandoned migrations and half-finished features, not just bloat — a theme library left in the manifest can ship a whole set of dead tokens that are *worse* than the live ones, while reading as a completed feature from the outside.
 - A dependency that could be twenty lines of your own code. State why each one earns its place, especially anything with a `postinstall` script.
 - Duplicated logic that has already diverged. Two copies that differ are a bug; two copies that are identical are a bug waiting.
 - Feature flags for features that fully shipped or were fully abandoned.
