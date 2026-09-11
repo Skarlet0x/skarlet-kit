@@ -118,7 +118,7 @@ The `--alpha` flag exists because opacity modifiers like `text-muted-foreground/
 
 ## Where this came from
 
-The checklists generalize [dev-practices](https://github.com/Skarlet0x/dev-practices), plus audit findings across several real repos. Items there marked 🔎 exist because that exact failure was found in production code, not because they sound sensible. Those are the ones worth not skipping.
+The checklists began as a separate notes repo and were folded in here, then generalized past web-only and stripped of anything project-specific. Items marked 🔎 exist because that exact failure was found in production code, not because they sound sensible. Those are the ones worth not skipping.
 
 ## Maintaining it
 
