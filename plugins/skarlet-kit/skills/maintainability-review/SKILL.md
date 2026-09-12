@@ -7,6 +7,8 @@ description: Review code for correctness traps, dead weight, and decay that test
 
 Quality review, not a bug hunt — use `security-gate` for vulnerabilities. The target is code that will be wrong later, or that is already lying about what it does.
 
+For a whole PR or branch, hand it to the `code-reviewer` agent instead — same checks, but in a context that has not already talked itself into the design.
+
 ## Start with: does it actually do what it says?
 
 The highest-yield check in this whole skill, because it finds defects that pass every test and look correct in review.

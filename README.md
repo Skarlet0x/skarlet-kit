@@ -25,6 +25,41 @@ Skills load only when their `description` matches what you are doing. That is th
 
 So a skill's description is the most important line in it. It is the trigger.
 
+## Three mechanisms, chosen by what enforces them
+
+A standard written as prose only works if the model reads it and follows through. Some of these standards are too important for that, and a few don't need a model at all — so the kit ships three things, and the choice between them is the design decision:
+
+| | Enforced by | Costs | Use for |
+|---|---|---|---|
+| **Skill** | the model noticing it applies | nothing until it fires | judgment — most of this kit |
+| **Agent** | you, when you dispatch it | a separate context | a review pass over a body of work |
+| **Hook** | the harness, unconditionally | ~nothing, it's a script | a rule with a mechanical verdict |
+
+The dividing line for a hook is narrow and worth stating: **if you cannot write the pass/fail condition as code, it is not a hook.** Commit-time secret scanning qualifies. Contrast checking does not — a ratio needs a *pair*, and no stylesheet scan knows which foreground renders on which background, which is why `a11y-contrast` is still a skill and always will be.
+
+## Agents
+
+Each one is a thin wrapper over the skill of the same subject — same checklist, but in an isolated read-only context that hasn't already agreed with the design. Dispatch them for a body of work; ask the skill for a line of code.
+
+| Agent | Wraps | Dispatch when |
+|---|---|---|
+| `security-auditor` | `security-gate` | "audit this branch", pre-release sweep |
+| `code-reviewer` | `maintainability-review` | "review this PR", a second pass on work just written |
+| `architecture-reviewer` | `architecture-review` | a design doc or RFC, auditing a codebase's shape |
+
+All three are read-only by construction and report scope alongside findings — a clean report that doesn't say what it covered is worthless. They use `model: inherit`; pin one in the agent file if you want a specific model for review.
+
+## Hooks
+
+One hook, `git-guard`, on `PreToolUse` for `Bash`. It bails out immediately on anything that isn't a git commit or push, so the cost on every other command is a process spawn.
+
+- **Blocks a commit** whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI token, a service-role JWT, or a staged `.env`. `.env.example` and friends pass. `git commit -am` is scanned too, since `-a` otherwise sweeps past a staged-only check.
+- **Blocks a force-push to `main`/`master`.** `--force-with-lease` is allowed, force-pushing any other branch is allowed, and a plain push to `main` is untouched — plenty of repos are worked that way on purpose.
+
+Both are deliberately high-precision: a guard that cries wolf gets bypassed permanently, which is worse than no guard. Set `SKARLET_KIT_SKIP_GIT_GUARD=1` for the genuine exception, such as a fixture holding a deliberately fake key.
+
+The service-role JWT check decodes the payload rather than matching the literal claim, so the patterns in the script never match the script itself — the guard can be committed by the repo it guards.
+
 ## Skills
 
 ### Shipping
@@ -89,7 +124,7 @@ So a skill's description is the most important line in it. It is the trigger.
 ### Setup
 | Skill | Fires when |
 |---|---|
-| `project-bootstrap` | new repo, setting up CLAUDE.md |
+| `project-bootstrap` | new repo, setting up CLAUDE.md or the rest of `.claude/` |
 
 Background reading that explains the *why* behind these rules is in [CURRICULUM.md](CURRICULUM.md).
 
@@ -129,6 +164,7 @@ The checklists began as a separate notes repo and were folded in here, then gene
 - After a deploy breaks something a gate did not catch, **add the item.** That is the most valuable line the list will ever get.
 - An item unticked for two quarters is noise — do it or delete it.
 - A skill nobody triggers is dead weight. Fix the description or remove the skill.
+- **A hook that false-positives once gets bypassed forever.** Tighten the pattern or delete the check — a guard everyone routes around is worse than no guard, because it reads as coverage.
 - Keep it small enough to actually revise. A few maintained skills beat twenty stale ones.
 
 ## License

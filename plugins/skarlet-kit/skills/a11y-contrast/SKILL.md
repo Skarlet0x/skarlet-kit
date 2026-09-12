@@ -17,10 +17,12 @@ Use `scripts/contrast.mjs`. It self-validates before reporting anything: white o
 ```bash
 node scripts/contrast.mjs "#767676" "#ffffff"          # a pair
 node scripts/contrast.mjs --selftest                    # validate the converter
-node scripts/contrast.mjs --file src/index.css          # extract and check CSS variables
+node scripts/contrast.mjs --file src/index.css          # list the CSS variables, to check by pair
 ```
 
 Thresholds: **4.5:1** body text · **3:1** large text (18.66px bold or 24px) and all non-text UI · **7:1** for AAA if you claim it.
+
+`--file` lists; it does not pass or fail. Nothing can, automatically: a ratio needs a *pair*, and no scan of a stylesheet knows which foreground is rendered on which background. That is why this stays a skill and is not enforced by a hook the way commit-time secrets are — there is no verdict to compute without knowing the call site.
 
 ### The two things that actually fail
 

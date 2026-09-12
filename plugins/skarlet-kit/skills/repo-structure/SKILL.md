@@ -187,6 +187,8 @@ configs/                   # model ids, temperatures, limits — not hardcoded
 .env.example               # every required var, no real values
 README.md                  # what it is, how to run it, verified to actually work
 CLAUDE.md                  # thin — see project-bootstrap
+.claude/                   # settings, skills, rules, agents, hooks — see project-bootstrap
+.mcp.json                  # project-scoped MCP servers, if any — see project-bootstrap
 docs/adr/                  # numbered decision records, never rewritten
 CHANGELOG.md               # if anyone consumes this
 ```

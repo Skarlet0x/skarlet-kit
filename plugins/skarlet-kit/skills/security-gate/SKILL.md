@@ -9,6 +9,8 @@ Report findings with a concrete exploit path — inputs, then consequence. A fin
 
 Work in this order. It runs from largest blast radius to smallest, not alphabetically.
 
+For a full pass over a branch or PR rather than a question about the code in front of you, hand it to the `security-auditor` agent — same checklist, isolated read-only context, and it does not consume this conversation's budget.
+
 ## 1. Authorization
 
 Most real breaches are not clever. An endpoint checked *who you are* and forgot to check *what you own*.
@@ -58,6 +60,8 @@ Every endpoint reachable without a session gets its own pass, because this is wh
 - CORS is not `*` on anything authenticated or side-effecting.
 
 ## 4. Secrets
+
+The commit-time half of this section is enforced by the kit's `git-guard` hook rather than by remembering to look: it blocks a `git commit` whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI token, a service-role JWT, or a staged `.env`. That covers the mechanical cases only — everything below still needs reading.
 
 - Hardcoded keys, tokens, passwords — including in tests and fixtures, which commit just as permanently.
 - Secrets in a client-exposed namespace (`VITE_*`, `NEXT_PUBLIC_*`, app bundles). These ship to every user.

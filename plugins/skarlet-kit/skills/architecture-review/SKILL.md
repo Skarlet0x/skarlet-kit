@@ -7,6 +7,8 @@ description: System design and architecture judgment — service boundaries, cou
 
 Most architecture damage is done early and cheaply, by a decision nobody wrote down. Two questions carry most of the value: **what does this couple to?** and **what happens when it fails?**
 
+For a written design doc or RFC, or an audit of an existing codebase's shape, hand it to the `architecture-reviewer` agent — it reads the repo alongside the document, which is where intent and reality turn out to disagree.
+
 ## Start by resisting the architecture
 
 The most common failure is not a bad design — it is an elaborate design for a problem that does not exist yet.

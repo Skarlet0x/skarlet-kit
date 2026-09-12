@@ -1,6 +1,6 @@
 ---
 name: project-bootstrap
-description: Set up a new or existing repo with the kit's conventions — a thin CLAUDE.md, sensible gitignore, and the right skills wired in. Use when starting a new project, initializing a repo, onboarding an existing codebase to these standards, or when the user asks to set up CLAUDE.md or apply their standards to a project.
+description: Set up a new or existing repo with the kit's conventions — a thin CLAUDE.md, sensible gitignore, the right skills wired in, and the rest of the .claude/ layout (settings, rules, agents, hooks, .mcp.json) added only where it earns its place. Use when starting a new project, initializing a repo, onboarding an existing codebase to these standards, deciding whether something belongs in a skill vs. a rule vs. a hook vs. an agent, or when the user asks to set up CLAUDE.md, .mcp.json, or apply their standards to a project.
 ---
 
 # Project Bootstrap
@@ -19,6 +19,40 @@ Everything in `CLAUDE.md` is in context on every turn of every session. A 500-li
 
 **Keep `CLAUDE.md` under about 50 lines.** If something is only relevant sometimes, it belongs in a skill, not here.
 
+## The full `.claude/` layout
+
+`CLAUDE.md` and skills are the two pieces almost every project needs. The rest of `.claude/` exists for cases those two don't cover — add each one only when that specific case actually shows up, not as a default scaffold.
+
+| Path | For | Loads |
+|---|---|---|
+| `CLAUDE.md` | thin always-on context: stack, commands, hard rules | always, every session |
+| `.claude/settings.json` | permissions, model, hooks, MCP allow/deny — checked in, shared | at launch |
+| `.claude/settings.local.json` | the same keys, personal overrides | at launch; **gitignore this** |
+| `.mcp.json` | project-scoped MCP servers everyone on the repo shares (a team GitHub/Jira/DB connection) — checked in | on first run, with an approval prompt |
+| `.claude/rules/*.md` | project conventions, optionally scoped to a path with `paths:` frontmatter | always, or when a matching file is touched |
+| `.claude/skills/*/SKILL.md` | this repo's own version of what the kit ships as a plugin — conventions specific to *this* codebase, not portable | only when the `description` matches |
+| `.claude/agents/*.md` | a subagent with its own tool list or model for one recurring job (a code reviewer, a security auditor) | only when invoked |
+| `.claude/hooks/*.sh`, registered in `settings.json`'s `hooks` key | deterministic enforcement — a script runs, not Claude's judgment | on the matching event (`PreToolUse`, `PostToolUse`, `Stop`, …) |
+| subdirectory `CLAUDE.md` | conventions local to one part of a monorepo | only when Claude reads a file in that subdirectory |
+
+Skip `.claude/commands/`. It still works, but a `.claude/skills/<name>/SKILL.md` does the same job for a slash command and is *also* picked up automatically by its description — write new repeatable workflows as skills, not commands.
+
+### Skill vs. rule vs. hook — pick by what actually enforces it
+
+All three look like "put a markdown file somewhere so Claude behaves a certain way," but they differ in what happens when the model doesn't cooperate:
+
+- **A skill** is *discovered*. It fires when its description matches the situation — right for anything that needs judgment (what a good migration looks like, how to structure this kind of PR).
+- **A rule** (`.claude/rules/`) is *ambient*, like CLAUDE.md. Unscoped, it costs context every turn — use it only for the handful of things genuinely true on every turn that don't fit CLAUDE.md's length budget, or scope it to a path with `paths:` so it only loads for that corner of the repo.
+- **A hook** is *enforced*. It runs whether or not Claude remembers to check — the only one of the three that still works when the model ignores the instruction. Reach for it when a checklist item has already been skipped once: blocking a commit with a secret in it, refusing `rm -rf`, running lint before `Stop`.
+
+If a `ship-gate` or `security-gate` item keeps getting missed, the fix usually isn't stronger wording in the skill — it's a hook.
+
+The kit applies this to itself, and the split is the useful part to copy: commit-time secret scanning and force-push-to-main became the `git-guard` hook because a script can decide them; contrast checking stayed a skill because a ratio needs a *pair* and no scan knows which colors render together. **If you cannot write the pass/fail condition as code, it is not a hook — no matter how much you want it enforced.**
+
+### Agent vs. skill
+
+An agent is a different *actor*: its own tool list, sometimes its own model, invoked for one bounded job (review this diff, audit this dependency) with a fresh context. A skill changes how the *same* Claude approaches the current task, in the current conversation. Reach for an agent when you want isolation — a restricted toolset or a context that shouldn't inherit the parent conversation — not just a different set of instructions.
+
 ## Steps
 
 1. **Detect the stack.** Read the manifest (`package.json`, `pyproject.toml`, `CMakeLists.txt`, `build.gradle`) and infer the domain: web, service, data, llmops, desktop-native, desktop-electron, android.
@@ -30,10 +64,13 @@ Everything in `CLAUDE.md` is in context on every turn of every session. A 500-li
    - `.env.example` documents every required variable without real values.
    - Lockfile committed.
    - A `README` that says what the project is and how to run it.
+   - If `.claude/settings.local.json` exists, it's gitignored — same reasoning as `.env`, and same check for whether it's already tracked.
 
 4. **Name the relevant skills** in `CLAUDE.md` so they are discoverable, but do not restate their content.
 
-5. **For an existing codebase**, offer a baseline pass rather than running it unasked: `ship-gate` at phase `internal` to see where it stands, and `maintainability-review` on recent work.
+5. **Decide if this repo needs more than `CLAUDE.md` + skills.** Most don't. Add a rule, hook, agent, or `.mcp.json` only for a concrete case from the table above — never as an "in case we need it later" scaffold. An empty `.claude/rules/` or `.claude/hooks/` directory is worse than no directory: it signals a convention nobody followed through on.
+
+6. **For an existing codebase**, offer a baseline pass rather than running it unasked: `ship-gate` at phase `internal` to see where it stands, and `maintainability-review` on recent work.
 
 ## What goes in CLAUDE.md
 
