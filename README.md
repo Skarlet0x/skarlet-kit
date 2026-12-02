@@ -51,7 +51,11 @@ All three are read-only by construction and report scope alongside findings — 
 
 ## Hooks
 
-One hook, `git-guard`, on `PreToolUse` for `Bash`. It bails out immediately on anything that isn't a git commit or push, so the cost on every other command is a process spawn.
+Two hooks.
+
+`skill-router`, on `UserPromptSubmit`, closes the gap between *installed* and *used*. A skill's description alone often doesn't make the model load it: it answers from memory instead. The router matches the prompt against one keyword pattern per skill and adds a short reminder naming up to four matching skills, telling the model to load the ones that apply before it plans. It says nothing when nothing matches, and never blocks a prompt. A test (`node --test plugins/skarlet-kit/hooks/test/`) fails if a skill has no route, so a new skill can't be forgotten.
+
+`git-guard`, on `PreToolUse` for `Bash`. It bails out immediately on anything that isn't a git commit or push, so the cost on every other command is a process spawn.
 
 - **Blocks a commit** whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI token, a service-role JWT, or a staged `.env`. `.env.example` and friends pass. `git commit -am` is scanned too, since `-a` otherwise sweeps past a staged-only check.
 - **Blocks a force-push to `main`/`master`.** `--force-with-lease` is allowed, force-pushing any other branch is allowed, and a plain push to `main` is untouched — plenty of repos are worked that way on purpose.

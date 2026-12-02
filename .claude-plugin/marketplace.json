@@ -9,14 +9,22 @@
     {
       "name": "skarlet-kit",
       "description": "Engineering standards as enforceable gates. Pre-deploy and post-deploy checklists, security review, TDD loop, maintainability audit, web standards, and a personal design system — plus review agents and a commit-time secret guard.",
-      "version": "0.2.0",
       "author": {
         "name": "Skarlet0x"
       },
       "source": "./plugins/skarlet-kit",
       "category": "development",
       "homepage": "https://github.com/Skarlet0x/skarlet-kit",
-      "tags": ["standards", "security", "testing", "deployment", "design", "checklists", "agents", "hooks"]
+      "tags": [
+        "standards",
+        "security",
+        "testing",
+        "deployment",
+        "design",
+        "checklists",
+        "agents",
+        "hooks"
+      ]
     }
   ]
 }
