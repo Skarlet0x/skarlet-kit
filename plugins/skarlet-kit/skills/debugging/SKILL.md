@@ -53,6 +53,8 @@ Then:
 - Check for the same pattern elsewhere. Bugs of this class rarely occur once.
 - Keep the reproduction as a regression test.
 
+The same discipline applies to a red CI run, whether a person or an automated fixer is fixing it. The failing check is the symptom; the cause is the change that introduced it. Making the check pass by silencing it (`eslint-disable`, renaming an unused variable to `_x`, a skipped test, a looser rule) is the textbook "symptom disappeared" fix. See `ci-cd` for the guardrails on automated fixers.
+
 ## Common causes, roughly by frequency
 
 Check these before exotic theories:
