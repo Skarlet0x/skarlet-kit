@@ -86,7 +86,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 | `frontend-data-layer` | fetching, caching, mutations, loading states |
 | `forms-validation` | any form, validation, submit handling |
 | `performance` | something is slow, profiling, budgets |
-| `dependency-management` | adding, upgrading or auditing a package |
+| `dependency-management` | adding, upgrading or auditing a package, Dependabot/Renovate PRs |
 | `i18n` | translations, locale, multilingual UI |
 
 ### Compliance & UI
@@ -118,7 +118,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 | Skill | Fires when |
 |---|---|
 | `git-workflow` | committing, branching, merging, tagging, undoing |
-| `ci-cd` | pipelines, branching, staging, "CI keeps failing" |
+| `ci-cd` | pipelines, branching, staging, "CI keeps failing", automated CI fixers, "no checks" |
 | `monitoring-alerting` | metrics, traces, SLOs, alert design, drift |
 
 ### Setup

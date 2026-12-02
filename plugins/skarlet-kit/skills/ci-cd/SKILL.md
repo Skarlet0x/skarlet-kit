@@ -1,6 +1,6 @@
 ---
 name: ci-cd
-description: CI pipeline design, branching, merging and release promotion. Use when setting up or fixing CI/CD, writing GitHub Actions workflows, configuring branch protection or rulesets, deciding a branching or staging strategy, dealing with slow or flaky pipelines, or when the user says CI keeps failing, is too slow, or blocks on things that do not matter.
+description: CI pipeline design, branching, merging and release promotion. Use when setting up or fixing CI/CD, writing GitHub Actions workflows, configuring branch protection or rulesets, deciding a branching or staging strategy, dealing with slow or flaky pipelines, setting up an agent that fixes failed CI automatically, when a pull request shows no checks, or when the user says CI keeps failing, is too slow, or blocks on things that do not matter.
 ---
 
 # CI/CD
@@ -57,6 +57,33 @@ Use **repository rulesets** rather than classic branch protection — they apply
 Require: a passing status check, a linear history, and branch deletion on merge. Require review when someone else is around to give one — as a solo developer, requiring your own approval is theatre, but the status check is not.
 
 **A required check must be one you would never bypass.** Every check you routinely click through should not have been required.
+
+**Don't add a required review on your own judgment.** Required reviewers bring other people into someone's workflow; ask the owner first. On a repo with one author, a required approval means nothing can merge without pulling in a colleague.
+
+## A check that never ran is not green
+
+"No checks reported" looks like a quiet pull request. It is actually a pull request that nobody tested, and with required checks it is also one that can never merge.
+
+- **Confirm the trigger fires.** Open a test pull request and see the run appear. Some repositories never start `pull_request` workflows (org settings, app installation, or causes you can't see without admin access). Add a `push` trigger as a fallback: the results attach to the commit either way.
+- **Check that it counts for the pull request, not just the commit.** A run started by `workflow_dispatch` can pass on the commit and still leave the pull request showing no checks.
+- **Bots don't trigger workflows the way people do:**
+  - a push made with the workflow's `GITHUB_TOKEN` starts no new workflow runs, to prevent loops;
+  - a pull-request run caused by `github-actions[bot]` can be held at "approval required" until a person clicks *Approve workflows to run*;
+  - a GitHub App's token behaves like a person's.
+
+  If automation pushes commits that need CI, either accept the approval click, or push with an App token, which is an org-level decision.
+- **Dependabot runs only see Dependabot secrets**, and get a read-only token unless the workflow raises `permissions:`. A secret set only under *Actions* is empty in a Dependabot-triggered run.
+
+## Automated fixes for failed CI
+
+An agent that repairs red CI is useful. It's also a fast way to hide problems if it is allowed to make the failure go away by any means. The guardrails:
+
+- **Scope:** run only after a failed run on a same-repository pull-request branch: never forks, never `main`. Skip it if the branch moved on since the failure, and cap the attempts per pull request (two is plenty) so it can't loop.
+- **Split the roles:** the agent only edits files, with a narrow tool list (read, edit, the project's lint, test and build commands, read-only git). The workflow then re-runs every gate itself and commits and pushes only if they pass. The agent never commits, pushes or merges, and a person merges.
+- **Root cause, not symptom:** instruct the agent to trace the failure to the change that introduced it and fix that. The same goes for the same mistake elsewhere in the repo, and it should add a small guard (a regression test, a schema constraint) when one is cheap. Silencing is not a fix: no `eslint-disable`, no renaming an unused variable to `_x`, no skipped or deleted tests, no looser schema or lint rules, no pinning a dependency back.
+- **Report:** the agent writes *Symptom / Root cause / Fix / Prevention*. That report goes into the commit message and a pull-request comment, so the reviewer sees why it broke, and gets prevention ideas that are too big to automate.
+- **Prove it works:** open a throwaway pull request with a deliberate failure (an unused variable) and watch it go all the way through. Close it afterwards.
+- **Pin the agent's action to a SHA**, and keep its credentials in secrets, created and set by the person who owns them: never pasted through a chat. A subscription token can replace a separate API key where the agent supports it.
 
 ## Environments and promotion
 
