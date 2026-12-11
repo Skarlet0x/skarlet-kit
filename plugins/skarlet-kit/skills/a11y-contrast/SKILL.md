@@ -12,7 +12,7 @@ Two findings from real audits shape this whole skill:
 
 ## Contrast — compute it
 
-Use `scripts/contrast.mjs`. It self-validates before reporting anything: white on black must return exactly 21:1 and `#767676` on white ~4.54:1. **If those two fail, every other number it prints is wrong** — fix the conversion before trusting output.
+Use `scripts/contrast.mjs`. It self-validates before reporting anything: white on black must return exactly 21:1 and `#767676` on white ~4.54:1. If those two fail, every other number it prints is wrong, so fix the conversion before trusting output.
 
 ```bash
 node scripts/contrast.mjs "#767676" "#ffffff"          # a pair
@@ -35,7 +35,7 @@ Also check semantic colors used *as text* — a `--destructive` red on a dark gr
 
 ## Names and roles
 
-- **Every icon-only button needs an accessible name.** Grep the call sites: `size="icon"`, `<IconButton`, a lone `<svg>` inside a `<button>`. Lightbox close/next/previous and toolbar icons are the usual misses.
+- Every icon-only button needs an accessible name. Grep the call sites: `size="icon"`, `<IconButton`, a lone `<svg>` inside a `<button>`. Lightbox close/next/previous and toolbar icons are the usual misses.
 - Every image has descriptive `alt`, or `alt=""` when decorative. The primitive cannot write it for you.
 - Every input has an associated `<label>` or `aria-label`.
 - Interactive elements are real `<button>` and `<a>`, never `<div onClick>`.
@@ -48,7 +48,7 @@ An error component used in 66 places that lacks `role="alert"` and an id is 66 i
 
 - Full primary flow operable by keyboard alone; tab order logical; no traps.
 - Modals trap focus deliberately and restore it on close.
-- Focus indicators visible. `outline-none` is acceptable **only** paired with `focus-visible:ring-*` or equivalent; bare removal is a failure.
+- Focus indicators visible. `outline-none` is acceptable only when paired with `focus-visible:ring-*` or equivalent; bare removal is a failure.
 
 ## Structure and motion
 
@@ -57,9 +57,15 @@ An error component used in 66 places that lacks `role="alert"` and an id is 66 i
 - Errors announced, not just colored red. Color is never the only carrier of meaning — error states, chart series, status badges.
 - `prefers-reduced-motion` respected for non-essential animation.
 
+## Charts
+
+- Check charts in greyscale and under colour-vision-deficiency simulation; a colour-vision-safe palette alone is not enough, since thin lines and small points still blur together (Wilke ch19).
+- Data marks need 3:1 against the ground and labels 4.5:1 *(derived)*; use dark shades for text and lines, light shades for fills.
+- Give series a second cue (direct label, marker shape) so colour is never the only key. Detail in `design-preferences` → `references/charts.md`.
+
 ## Automated scan
 
-Run axe or Lighthouse **per route**, not once on the landing page. Spot-checking two components and finding them clean is not an accessibility pass. Automated tools catch perhaps a third of real issues, so treat a clean scan as the start of the manual pass rather than the end of the work.
+Run axe or Lighthouse per route, because a landing-page scan misses the rest. Spot-checking two components and finding them clean is not an accessibility pass. Automated tools catch perhaps a third of real issues, so treat a clean scan as the start of the manual pass rather than the end of the work.
 
 ## Report format
 

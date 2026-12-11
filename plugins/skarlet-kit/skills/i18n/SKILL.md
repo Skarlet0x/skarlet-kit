@@ -1,18 +1,27 @@
 ---
 name: i18n
-description: Internationalization and localization — translation keys, pluralization, dates and numbers, locale routing, and multilingual UI. Use when adding or reviewing translations, building a multilingual or bilingual app, adding a language switcher, formatting dates currency or numbers for a locale, or when the user mentions i18n, l10n, translations, or locale.
+description: Internationalization, localization and text handling — translation keys, plurals, dates and numbers, locale routing, multilingual UI, plus Unicode normalisation, case folding, collation, grapheme and token limits, language detection, relative-date parsing, PII masking and machine translation. Use when designing, choosing, brainstorming or reviewing translations, a language switcher, locale formatting, user-text storage, comparison, search keys or truncation, or when the user mentions i18n, l10n, locale, NFC, Unicode or lang detection.
 ---
 
 # Internationalization
 
 Retrofitting i18n is far more expensive than building with it, because the work is not translating strings — it is unpicking every place where language, formatting, and layout were assumed. Decide on day one whether an app will ever be multilingual, and if the answer is *maybe*, build for it.
 
+## References
+
+| Working on | Read |
+|---|---|
+| Normalisation, casing, collation, segmentation, language ID, dates in text, PII, machine translation | `references/text-handling.md` |
+| Step-by-step runs (store text, dedupe names, multilingual search, fuzzy search, language detection, dates, truncation, PII masking) | `references/playbooks-text.md` |
+| Test strings for text code | `references/text-fixtures.md` |
+| Search indexing and analysers | `database-design` → `references/search.md` |
+
 ## Keys
 
 - **Name keys by meaning, not by content.** `common.nav.settings`, never `settings_label_1` and never the English string itself. A key named after its English text becomes a lie the moment the copy changes.
 - Namespace by feature, mirroring your `repo-structure` layout: `booking.form.submit`, `profile.errors.emailTaken`.
 - **One key per meaning, never per occurrence.** Reusing `common.save` in ten places is correct; the same word in two languages may translate differently by context, in which case the contexts genuinely differ and deserve separate keys.
-- Never build a sentence by concatenating keys. Word order differs between languages, and the fragments become untranslatable. Use interpolation: `booking.confirmed` with `{date}` inside, not `"Booked on " + date`.
+- Build sentences with interpolation, not by concatenating keys: word order differs between languages and the fragments become untranslatable. Use interpolation: `booking.confirmed` with `{date}` inside, not `"Booked on " + date`.
 - Keep the default-language file as the source of truth, and make a missing key **fail loudly in development** — a silent fallback to the key name ships untranslated UI that nobody notices until a user does.
 
 ## The things that are not strings
@@ -44,7 +53,7 @@ Anything read by assistive technology needs translating too, and it is routinely
 
 ## Layout
 
-- Text expands. German and Finnish commonly run 30–50% longer than English; some languages are shorter. **Never size a container to fit the English string** — fixed-width buttons and single-line labels are where this breaks first.
+- Text expands. German and Finnish commonly run 30–50% longer than English; some languages are shorter. Do not size a container to fit the English string — fixed-width buttons and single-line labels are where this breaks first.
 - Test the longest language you support, not the shortest.
 - Uppercase and letter-spacing amplify expansion — relevant to the tracked-uppercase treatment in `design-preferences`.
 - RTL (Arabic, Hebrew) if in scope: use logical properties (`margin-inline-start`, not `margin-left`), set `dir` on the root, and mirror directional icons — a "next" chevron points the other way.
@@ -52,10 +61,25 @@ Anything read by assistive technology needs translating too, and it is routinely
 
 ## Locale selection and routing
 
-- Detect from the user's preference first, then `Accept-Language`, then a default. **Never from IP** — location is not language.
+- Detect from the user's preference first, then `Accept-Language`, then a default. Not from IP, because location is not language.
 - An explicit switcher, with the choice persisted, that survives a reload.
 - If SEO matters, locales get distinct URLs (`/de/...` or a subdomain) plus `hreflang` — a client-side-only switch leaves one indexable version.
 - Language names appear in their own language: "Deutsch", not "German".
+
+## Text handling
+
+Detail in `references/text-handling.md`; test strings in `references/text-fixtures.md`.
+
+- NFC on input at the boundary. NFKC only for derived keys (compare, dedupe, identifiers), because it loses distinctions in prose. Keep the as-typed value; the derived key is rebuildable.
+- Compare with case folding, not `toLowerCase()`/`lower()`, since casing is locale-dependent (test İ, I, ı, ß). Do not lowercase or title-case names.
+- Each text row has a BCP 47 `lang`: declared beats detected; mixed or unknown is `und`. Detection is unreliable on short strings (under about 30 characters).
+- Count in the right unit: graphemes for UI, bytes for DB limits, the provider's tokenizer for LLM budgets. `.length` and `split(" ")` are none of these.
+- Regex on names and words uses `\p{L}` with the `u` flag; JS `\w` and `\b` are ASCII-only.
+- Definitions and aliases are language-neutral concept ids; equivalence is not decided by string similarity.
+- DB collation matches the UI `Intl.Collator`, or sorted lists and keyset pagination disagree.
+- Relative dates ("tomorrow") resolve against an injected date and IANA zone, output ISO 8601 validated in code and echoed for confirmation.
+- Machine-translated strings are keyed by (source hash, locale, translator version), reviewed by a native speaker, and keep placeholders intact.
+- Mask PII after normalising and before text reaches logs, third-party models or shared indexes.
 
 ## Review checklist
 
@@ -65,3 +89,4 @@ Anything read by assistive technology needs translating too, and it is routinely
 - `<html lang>` switching with the locale.
 - Every key present in every language file, and missing keys loud in development.
 - The longest-language layout actually rendered and checked.
+- User text normalised to NFC, compared by derived key, measured in the right unit, with `lang` recorded.

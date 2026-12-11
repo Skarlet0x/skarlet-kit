@@ -1,74 +1,82 @@
 ---
 name: ml-systems
-description: Standards for machine learning systems in production — features, training, evaluation, serving, and model monitoring. Use when training or deploying a model, building features or a feature pipeline, evaluating model quality, debugging a model that performs worse in production than in training, or when the user mentions ML, model drift, training-serving skew, feature engineering, or retraining. For LLM and agent features use llmops-eval instead.
+description: Standards and knowledge for designing, choosing, brainstorming and reviewing machine learning you train yourself: tabular models, small nets, heads on embeddings, audio and wake-word classifiers. Covers data inspection, preprocessing, leakage-safe splits, imbalance, thresholds, calibration, baselines, tuning, error analysis, packaging, drift and retraining. Use when training or evaluating a model, building features, or when a model scores well offline but badly in use. For prompting, agents and hosted LLMs use llmops-eval.
 ---
 
 # ML Systems
 
-Distinct from `llmops-eval`, which covers prompting and agents over someone else's model. This is for models you train, where the failure modes are about data and skew rather than prompts.
+Models you train yourself, where failures come from data and skew more than from the model. Most of the value is in the data and the pipeline around it, so build the whole path with a trivial model first. For prompting and agents over someone else's model, see `llmops-eval`.
 
-The organizing idea, from Google's *Rules of Machine Learning*: **most of the value is in the infrastructure and the data, not the model.** Teams consistently over-invest in modeling and under-invest in the pipeline that feeds it.
+## Reference table
 
-## Before you train anything
+| Working on | Read |
+|---|---|
+| Inspecting, cleaning, imputing, encoding, scaling, splits, leakage, imbalance, text and audio features | `references/data-preparation.md` |
+| Baselines, model choice, tuning, cross-validation, metrics, thresholds, calibration, error analysis | `references/modeling-and-evaluation.md` |
+| Packaging, serving, input checks, fallbacks, release, logging, monitoring, retraining | `references/deployment-and-monitoring.md` |
+| Step-by-step runs (P1 preprocessing to P11 monitoring, P9 wake-word) | `references/playbooks.md` |
+| Generic alerting and dashboards | `monitoring-alerting` |
+| Prompting, agents, LLM evals | `llmops-eval` |
 
-- **Consider shipping without ML first.** A heuristic you can reason about often captures most of the value and gives you the labels, the pipeline, and the baseline you will need anyway. If a rule gets you 80% of the way, ship it and collect data.
-- **Get the infrastructure right before the model is good.** Build the end-to-end path — features, training, evaluation, serving, monitoring — with a trivial model. A great model with no reproducible pipeline cannot be shipped or improved.
-- **Test the infrastructure independently of the model.** Confirm you can train, serve, and score with a fixed dummy prediction. Otherwise a pipeline bug looks like a modeling problem, and you will tune hyperparameters against a plumbing failure.
-- Define the metric that matters to the product, and how it relates to the loss you optimize. They are never the same thing, and the gap is where most disappointing launches live.
-- **Start interpretable.** A simple model you can debug beats a better model you cannot, especially in the first six months when most bugs are data bugs.
+## Intake
 
-## Features
+1. Target, prediction moment, cost of each error type, label delay?
+2. Current non-ML solution and its score (the baseline); minimum useful score?
+3. Data unit and structure: repeated entities (user, speaker, session), time order, growth?
+4. Class balance and production prevalence; threshold or capacity constraint?
+5. Modality (tabular, text, embeddings, audio) and label count?
+6. Where it runs (server, edge, desktop, device), latency and size budget, offline?
+7. Behaviour on failure or low confidence (fallback, human)?
+8. How it is monitored and retrained; when labels arrive?
 
-- **Save the features computed at serving time** and train on those. This is the single most effective defense against training-serving skew, and it removes an entire category of silent failure.
-- Any feature computed by different code in training and serving **will** diverge. Share the transformation code or accept that you are shipping two implementations of the same idea.
-- Keep the number of feature weights roughly proportional to the amount of data you have. More features on the same data is memorization.
-- Remove features that are unused or barely contribute — every one is a pipeline dependency that can break.
-- A feature derived from a table that changes between training and serving is a skew source. Pin the as-of time.
-- **Leakage check**: would this value actually be available at prediction time, for a real request? Any feature computed from the future, or from the label, produces a model that is excellent offline and worthless in production.
+## Decisions and defaults
 
-## Evaluation
+- ML at all vs a heuristic first: ship the heuristic when it meets the bar, and collect labels with it.
+- Baselines: heuristic, majority class, regularised linear; then gradient-boosted trees for tabular. Text: TF-IDF + LR, then a frozen embedding + LR. Audio: a frozen pretrained embedding + small head.
+- Preprocessing is one pipeline fitted on train inside each fold and saved with the model.
+- Split: group when entities repeat; chronological with a gap when future-facing; sealed test ids persisted; dedupe first.
+- Imbalance: weights, natural prevalence in val and test, PR curve; threshold from out-of-fold scores plus a cost or capacity limit; recalibrate after rebalancing.
+- Report metric with interval, baseline, number of configurations tried and a per-slice table.
 
-- Split by time, not randomly, whenever predictions are made about the future. A random split leaks the future into training and inflates every number.
-- Split by entity (user, account) when rows are correlated, or the same user appears in train and test.
-- Hold out a test set you look at rarely. A test set you tune against is a validation set.
-- Report a baseline alongside the model — the heuristic, the previous model, or predicting the majority class. A number without a baseline says nothing.
-- Evaluate on the slices that matter, not just the aggregate. A model can improve overall while getting materially worse for a subgroup, and the aggregate hides it.
-- Check calibration when probabilities are used for decisions or thresholds, not just ranking quality.
+## Gates
 
-## Serving and skew
+- **Inspect the data by hand first** (read rows, hand-label 50-100): label and collection bugs are cheaper to find there than in a metric.
+- **Fit every learned step on the training split only, inside each fold** (imputer, scaler, vocabulary, selection, target encoding, oversampling): fitting before the split leaks test statistics.
+- **Order: dedupe, then group split, then as-of features**: duplicates across splits and live-table values both leak.
+- **A suspiciously good score means a leak** until permutation importance on held-out data and a target-shuffle test say otherwise.
+- **Validation and test match production** (sources, devices, prevalence): a clean test set overstates noisy field performance, and for streaming detectors measure per unit time, not per clip.
+- **Split ids are stable**: persist test row ids or bucket by a hash of an immutable id, because a reseeded split leaks once data grows.
+- **Look at the test set once per release decision**, and count the looks: a test set tuned against is a validation set.
+- **k-fold with spread**: report mean and SD; a gain smaller than the spread is not a gain.
+- **Report how many configurations you tried and rerun the winner with other seeds**: best-of-N hides selection bias.
+- **Every result has a baseline and a split rationale**: a number without them is not reviewable.
+- **Imbalanced targets get confusion matrix, per-class precision and recall, prevalence and PR curve**, and a cost-based threshold rather than 0.5; accuracy hides rare-class failure.
+- **Recalibrate after reweighting or resampling** when probabilities drive costs, thresholds or abstention; use calibrated scores for abstain and human-routing.
+- **Follow the debug ladder** (pipeline test, data inspection, overfit one batch, grow the slice, compare to baseline) before blaming the model, and do top-k error analysis on train and validation.
+- **Ship preprocessing inside the model artifact**, defined once: two implementations diverge and cause training-serving skew.
+- **Training rows from live tables are event-time snapshots**: current-state values leak the future.
+- **Log model id, dataset id and preprocessing version with every prediction**: without them a regression cannot be attributed or rolled back.
+- **Input checks gate inference** (required, types, ranges, population) and failure routes to a fallback, so malformed or shifted inputs do not become silent garbage.
+- **Run a new model in shadow mode, then canary, and keep the previous artifact** so rollback needs no retraining.
+- **A new model replaces the old only if no important slice regresses**: aggregate gains can hide a worse subgroup.
+- **A gate that suppresses or routes items needs a random bypass sample**, otherwise its recall and precision cannot be measured.
+- **Check labels for ceilings and caps**, and use learning curves to decide whether more labels will help.
+- **Use permutation importance on held-out data as the leak detector**, and confirm a renamed hyperparameter took effect.
+- **Load only artifacts you produced or can verify, and pin embedding and tokenizer revisions**: pickles execute code and upstream changes alter outputs silently.
 
-**Training-serving skew** — the model performs worse in production than in evaluation — has three causes, and the fix differs for each:
+## Top pitfalls
 
-1. **Different code paths** between training and serving. Fix by sharing code, or by logging serving-time features and training on them.
-2. **Data changed** between when you trained and when you serve. Fix by monitoring input distributions and retraining on a schedule you chose deliberately.
-3. **A feedback loop** — the model influences the data it is later trained on. This one is invisible without explicit instrumentation, and it compounds quietly.
-
-Monitor it directly rather than inferring it: compare the distribution of features at serving time against the training distribution, and alert on drift.
-
-Also required:
-- Model version recorded with every prediction you log, or you cannot attribute a regression.
-- A rollback path to the previous model that does not require retraining.
-- Latency budget for inference, measured at p95.
-- Defined behavior when the model or feature store is unavailable — fall back to a heuristic or a cached value, never hang.
-
-## Monitoring — the part that gets skipped
-
-A model degrades silently. Nothing crashes; the numbers just get worse.
-
-- **Staleness**: how old is the deployed model, and how old is the data feeding it? Set a threshold that alerts.
-- **Input distributions**: alert on drift per feature. Most production ML failures are an upstream data change, not a modeling problem.
-- **Prediction distribution**: a sudden shift in output distribution is an incident even before you have labels.
-- **Null and default rates per feature**: a feature that silently starts arriving as null degrades the model without any error.
-- **Prediction quality**, once labels arrive, sliced the same way you evaluated.
-- **Numerical stability**: NaN or infinity in training or serving fails loudly, never silently.
-- Training pipeline reproducibility: same data plus same code plus same seed gives the same model, and it is tested.
-
-## Reproducibility
-
-- Data version, code version, config and seed recorded for every trained model. "Which data produced this model?" must have an answer.
-- Training runs from a script in version control, not from a notebook executed in an order nobody remembers.
-- The artifact is versioned and immutable, with its evaluation numbers attached.
+1. Preprocessing, selection or oversampling fit before the split.
+2. Entity or time leakage from a random split; reseeded split after data growth.
+3. Feature unavailable at prediction time, or read from live mutable tables.
+4. Tuning on test; best-of-N without N or seed spread.
+5. Accuracy on imbalanced data; default 0.5 threshold; precision on a balanced test.
+6. Preprocessing duplicated in training and serving code.
+7. Clean training data vs noisy production (audio, OCR).
+8. Promoting on an aggregate metric while a slice regresses.
+9. No input checks, fallback, rollback, or drift and null-rate alert.
+10. Unreproducible training (notebook only, unrecorded data version or seed).
 
 ## Review output
 
-Report: the metric and its baseline, the split strategy and why, any leakage risk, the skew defenses in place, and what is monitored after deploy. A model reported without a baseline and a split rationale is not reviewable.
+Metric with interval and baseline; split rationale; leakage checks run; threshold and its cost rationale; slices; trials count; skew defences; what is monitored after deploy.

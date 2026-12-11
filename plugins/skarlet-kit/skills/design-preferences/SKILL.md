@@ -1,6 +1,6 @@
 ---
 name: design-preferences
-description: The house design blueprint — palette, typography, geometry, and motion that every app follows. Use when creating or restyling any UI, setting up a new project's theme, choosing colors or fonts, building components, or when the user asks for something to look right, on-brand, or consistent with their other work.
+description: The house design blueprint — palette, typography, geometry, and motion that every app follows. Use when creating or restyling any UI, setting up a new project's theme, choosing colors or fonts, building components, designing charts, dashboards or data tables, or when the user asks for something to look right, on-brand, or consistent with their other work.
 ---
 
 # Design Blueprint
@@ -9,13 +9,13 @@ A single visual system, extracted from the existing body of work and generalized
 
 **The identity in one line:** monochrome, near-black, sharp-cornered, with letterspaced uppercase type doing the work that color usually does.
 
-Precedence: **the user's words in the moment → an existing project's established tokens → this blueprint → general good practice.** Never overwrite a project's live design system with this; apply it to new work and to projects with no system of their own.
+Precedence: **the user's words in the moment → an existing project's established tokens → this blueprint → general good practice.** Never overwrite a project's live design system with this; apply it to new work and to projects with no system of their own. A repo's `docs/DESIGN.md` supersedes the palette and chart colour below.
 
 ---
 
 ## Color — achromatic by default
 
-The palette is deliberately greyscale. Hue appears in exactly one place.
+This palette is for Skarlet Forge items; a repo's `docs/DESIGN.md` supersedes it. The palette is deliberately greyscale, and hue appears in exactly one place.
 
 | Token | HSL | OKLCH | Role |
 |---|---|---|---|
@@ -82,19 +82,23 @@ The `animate` and `review-animations` skills cover craft; these are the constrai
 
 ## Components
 
-**For mobile apps (React + Capacitor), read `references/mobile-app-shell.md`.** Every mobile app inherits the same shell — `MobileLayout`, `BottomNav`, `CollapsibleCard`, `WheelPicker`, `OnboardingCarousel` — with a fixed icon vocabulary, `strokeWidth={1.5}` throughout, and a defined overlay order (`Popover` → `Select` → `Sheet` → `Dialog`, with `DropdownMenu` deliberately unused). A new mobile app copies that shell rather than designing one.
+For mobile apps (React + Capacitor), read `references/mobile-app-shell.md`. Every mobile app inherits the same shell — `MobileLayout`, `BottomNav`, `CollapsibleCard`, `WheelPicker`, `OnboardingCarousel` — with a fixed icon vocabulary, `strokeWidth={1.5}` throughout, and a defined overlay order (`Popover` → `Select` → `Sheet` → `Dialog`, with `DropdownMenu` deliberately unused). A new mobile app copies that shell rather than designing one.
+
+For any screen that draws data (charts, dashboards, tables), read `references/charts.md`, `references/dashboards-and-tables.md` and `references/playbooks-charts.md`. Chart integrity applies to personal tools too; chart colour comes from the repo's `docs/DESIGN.md` Data visualisation section (palette, series order, number formats), and on Forge items stays achromatic.
+
+UI tables: no vertical or row rules, text left-aligned, numbers right-aligned with equal decimals, header alignment matching its column.
 
 General component rules:
 
 - Base on shadcn/ui primitives with Radix underneath — accessible behavior is inherited rather than rebuilt.
-- Icon-only controls **always** carry an accessible name. The primitive accepts `aria-label` and does not supply one; this is the most-repeated defect in the category.
+- Icon-only controls carry an accessible name, because the primitive does not supply one. It is the most-repeated defect in the category; the primitive accepts `aria-label`.
 - Focus ring is white and always visible. `outline-none` is acceptable only when paired with a visible `focus-visible:ring`.
 - Density: comfortable, not cramped. The uppercase-and-tracking treatment needs air to read.
 - `font-variant-numeric: tabular-nums` anywhere digits align in columns.
 
 ## Never
 
-- A brand hue, a gradient, or a second chromatic color. If a design needs one, the hierarchy is the problem.
+- On Skarlet Forge items: a brand hue, a gradient, or a second chromatic color. If a design needs one, the hierarchy is the problem. Other repos follow their own `docs/DESIGN.md`.
 - Bold Inter (600+).
 - Rounded corners.
 - Uppercase body copy.
@@ -104,11 +108,12 @@ General component rules:
 
 ## Applying this to a new project
 
-1. Copy the token table into the theme file in whichever format the stack uses — both HSL triplets and OKLCH are given above and are equivalent.
+1. Copy the token table into the theme file (Forge items; elsewhere use the repo's `docs/DESIGN.md`) in whichever format the stack uses — both HSL triplets and OKLCH are given above and are equivalent.
 2. Set `--radius: 0px`.
 3. Load Inter at `100;200;300;400;500`. Self-host Audrey with a cache-busting query.
-4. **Raise `border` to clear 3:1 before writing a single component** — the value inherited from a default theme will fail, and retrofitting it means touching every surface.
-5. Run the contrast script over the finished token set, including every opacity-modified pair, before the first review.
+4. Raise `border` to clear 3:1 before writing a single component: default-theme values fail, and retrofitting touches every surface.
+5. If the project draws data, add a Data visualisation section (chart palette, series order, number formats) to its `docs/DESIGN.md`.
+6. Run the contrast script over the finished token set, including every opacity-modified pair, before the first review.
 
 ## A note on scope
 
