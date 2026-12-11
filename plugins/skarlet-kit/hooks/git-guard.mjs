@@ -19,7 +19,7 @@ const SECRET_PATTERNS = [
   ['Google API key', /AIza[0-9A-Za-z_-]{35}/],
   ['Anthropic API key', /sk-ant-[0-9A-Za-z_-]{20,}/],
   ['OpenAI project key', /sk-proj-[0-9A-Za-z_-]{20,}/],
-  ['Hugging Face token', /\bhf_[A-Za-z]{34}\b/],
+  ['Hugging Face token', /\bhf_[A-Za-z0-9]{30,40}\b/],
 ];
 
 const ENV_FILE = /(^|\/)\.env(\.[A-Za-z0-9_-]+)?$/;
