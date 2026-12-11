@@ -1,109 +1,110 @@
 ---
 name: security-gate
-description: Security review of code, focused on the vulnerability classes that actually get written. Use when reviewing code for vulnerabilities, implementing authentication or authorization, writing database policies or migrations, handling user input, working with secrets or tokens, exposing an endpoint or edge function, adding a dependency, or when the user asks for a security review, audit, or "is this safe".
+description: Designing, choosing, brainstorming and reviewing application security — authentication, sessions, JWT, passkeys, MFA, password reset, authorization, RLS and row-level access, IDOR, input validation, injection, XSS, CSRF, CORS, SSRF, file uploads, secrets and key rotation, leaked keys, supply chain and dependencies, rate limiting, abuse, race conditions, data protection, tenant isolation, audit logging, threat modelling. Use for security review, "is this safe", pre-launch pass, and LLM/agent security.
 ---
 
 # Security Gate
 
-Report findings with a concrete exploit path — inputs, then consequence. A finding you cannot write a failure scenario for is a style opinion: label it `NOTE` or drop it.
+Report findings with an exploit path (input, then consequence); a finding without one is a `NOTE` or dropped. Work largest blast radius first: authorization, input at sinks, unauthenticated endpoints and abuse, secrets, authn/session, dependencies/CI, LLM features. For an independent pass over a whole branch or PR, the `security-auditor` agent is available. Each reference ends with a Detect table (symptom, check, cause, fix) to run against a repo.
 
-Work in this order. It runs from largest blast radius to smallest, not alphabetically.
+## References
+| Working on | Read |
+|---|---|
+| Authorization model, RLS, mass assignment, auth mechanism, passwords, reset, MFA, sessions vs JWT, CSRF, CORS, OAuth | `references/authn-authz.md` |
+| Validation, injection sinks, XSS/CSP, SSRF, uploads, rate limiting, race-condition abuse, denial of wallet | `references/input-and-output.md` |
+| Layered bot/abuse defence on exposed endpoints | `references/abuse-defense.md` |
+| Secret classes and storage, rotation, crypto, dependencies, CI/release integrity | `references/secrets-and-supply-chain.md` |
+| Classification, tenant isolation, encryption layers, retention/deletion, audit logging, threat modelling | `references/data-protection.md` |
+| Any feature that calls a model, tools, retrieval or model files | `references/llm.md` (Detect section first) |
+| Step-by-step: authentication, authorization/RLS, uploads, secrets, rate limits, PR review, leaked key, launch pass | `references/playbooks.md` |
+| Step-by-step: LLM threat model, injection, tool lockdown, PII masking, spend caps, evals, MCP review, incident | `references/playbooks-llm-security.md` |
 
-For a full pass over a branch or PR rather than a question about the code in front of you, hand it to the `security-auditor` agent — same checklist, isolated read-only context, and it does not consume this conversation's budget.
+## Intake
+1. What data and actions are at stake (money, PII, biometrics, admin, compute cost)?
+2. Who can reach it (anonymous, users, tenants, admins, services, agents)? Does any client reach the data store directly (BaaS)?
+3. Which values are client-controlled (body, headers, metadata, JWT claims; shipped binaries are public)?
+4. Which endpoints cost money or send messages without auth?
+5. Where do secrets live per environment, and can each rotate without downtime?
+6. What untrusted content reaches sinks (HTML, SQL, shell, path, URL fetch, file store, prompts)?
+7. Which dependencies, CI actions and third-party scripts run with privilege?
+8. What is the blast radius and recovery path if one credential or tenant boundary fails?
 
-## 1. Authorization
+## Defaults
+- Managed auth; cookie sessions (`HttpOnly`, `Secure`, `SameSite`, `__Host-`); second factor for sensitive data.
+- Passwords: length first, breach blocklist, Argon2id; no composition rules or forced rotation.
+- Authorization: deny by default, ownership + tenant scope + few roles, enforced at the data layer with negative tests per verb.
+- Schemas at every boundary; parameterised queries; framework escaping; CSP report-only first.
+- Uploads: private bucket, server-generated keys, sniff and size cap, signed URLs.
+- Limits keyed on identity in a shared store, `429` + `Retry-After`, hard budgets on paid operations.
+- Fail closed; generic errors with a correlation id; audit log for auth and admin events.
 
-Most real breaches are not clever. An endpoint checked *who you are* and forgot to check *what you own*.
+## Gates
 
-- For every handler touching user data, find the line tying the record to the caller. Missing line is the finding.
-- Change an id in a request to another user's id. Data returned is broken access control.
-- Enforce at the data layer, not only the route — two routes reaching one query means one will eventually skip the check.
-- Hidden UI is never access control.
+### 1. Authorization
+- Every handler touching user data has a line tying the record to the caller; a missing line is the finding, because authn without ownership is IDOR.
+- Enforce at the data layer; two routes reaching one query means one will skip the check. Hidden UI is not access control.
+- Authorization and consent facts come from server-set claims, never body, headers or signup metadata, because the client controls them. Writes bind through allowlisted fields (mass assignment of role/owner).
+- Database policies (e.g. Postgres/Supabase RLS):
+  - `SECURITY DEFINER` functions get an explicit `REVOKE EXECUTE`, because the default `EXECUTE TO PUBLIC` exposes helper functions to anonymous callers through the API layer (live incident: an RLS-bypassing anonymous write path). Audit `prosecdef` functions with a null `proacl`.
+  - RLS off allows everything; RLS on with no policy denies everything; a condition that never mentions the current user (`USING (true)`) reads as enabled and lets every signed-in user read all rows (CVE-2025-48757 class). Check live state, since migrations are a log: a policy dropped in migration 12 can return in migration 30.
+  - Table-wide `UPDATE` with a row-scoped policy lets users rewrite every visible column; grant column-level `UPDATE` for narrow writes. Views use `security_invoker`.
+  - Public buckets serve over CDN regardless of RLS.
+  - Dashboard pass: tables with RLS disabled, each policy's condition, the platform's security advisor, and a grep for the service-role key in anything bundled (it bypasses RLS, so in a bundle it is full compromise).
 
-### Database policies (Postgres / Supabase / any RLS engine)
+### 2. Untrusted input
+- Parameterise SQL; no `innerHTML`/`dangerouslySetInnerHTML`/`v-html` with user or API data; `execFile` with an argument array, not interpolated `exec`; normalise paths and confirm they stay inside the root.
+- Upload limits (MIME allowlist, size) are enforced server-side, because browser checks are bypassable.
+- Server-side fetches of user-influenced URLs get an allowlist and private-range blocking after DNS resolution (SSRF).
 
-These are the ones found repeatedly in real audits:
+### 3. Unauthenticated endpoints and abuse
+- An unauthenticated email sender takes no URL or domain from the request, since it becomes a DKIM-signed phishing relay; hardcode or allowlist.
+- Unauthenticated endpoints that do privileged or paid work are rate limited, to avoid resource exhaustion and cost amplification. Per-IP is the first layer defeated: limit on identity and per expensive operation, see `references/abuse-defense.md`.
+- Money, quota, credit, coupon and single-use-token operations are one atomic conditional write (`update … where balance >= n`, check affected rows) or a unique constraint, not read-then-write, because parallel requests defeat check-then-act. Test with parallel requests.
+- Enumerate production routes and remove debug, admin and test routes and config-leaking health endpoints. CORS is not `*` on authenticated or side-effecting endpoints.
 
-- **`SECURITY DEFINER` functions need an explicit `REVOKE EXECUTE`.** Postgres defaults to `EXECUTE TO PUBLIC`, so a helper written to be called only from an already-authorized RPC is directly callable by anonymous users through the REST layer. Audit: list `prosecdef` functions and flag any with a `NULL` proacl. This has produced a live anonymous RLS-bypassing write path.
-- **RLS enabled with no policy denies everything; RLS off allows everything.** The two look identical when skimming a migration list. Check the live state.
-- **Migrations are a log, not a state.** Reconcile to the net final state and verify against the live database — a policy dropped in migration 12 can be reintroduced by migration 30.
-- **Table-wide `UPDATE` plus a row-scoped policy still lets a user rewrite every column they can see.** For "mark as seen" style writes, grant column-level `UPDATE`, not table-level.
-- Grep every migration for `USING (true)`, `FOR SELECT TO anon`, `GRANT ... TO public`. Each needs written justification.
-- **Public storage buckets serve over CDN regardless of RLS.** Dropping an object policy does not make a bucket private.
+### 4. Secrets
+- `git-guard` blocks commits carrying known token patterns, private keys and staged `.env`; it covers mechanical cases only, so still read for the rest, including tests and fixtures.
+- No secrets in client-exposed namespaces (`VITE_*`, `NEXT_PUBLIC_*`, bundles), logs, errors or crash reports.
+- A committed secret is compromised: rotate first, then clean history. Rotate on a schedule (90 days is a common default) with two valid credentials during overlap, since a credential that cannot rotate without an outage will not rotate.
+- Separate credentials per environment, so a staging key never reaches production data.
 
-**The two-minute verification, done in the live dashboard rather than the code:**
+### 5. Authentication and session
+- Tokens outside script reach (`httpOnly` cookies) when the architecture allows; rotate the session at login; reset and email-change links are single-use, expiring and bound to one account, built from configured base URLs rather than the Host header.
+- Pin the JWT algorithm; letting the token choose is forgery.
+- Offer TOTP or WebAuthn for money, personal data or admin rights; omitting it is a decision to record.
+- Password rules: length and breach check, not composition.
+- Uniform responses and timing for unknown user and wrong password, in login and reset, to avoid an enumeration oracle.
 
-1. **Tables list → the RLS column.** Anything holding user data showing RLS disabled is readable by anyone with the public key. That key ships inside the app; it is not a secret.
-2. **Open each policy.** A condition of `true` — or any condition that never mentions the current user (`auth.uid()` or equivalent) — means RLS reads as "enabled" while letting every signed-in user read everyone's rows. This looks safe on the tables list, which is why it survives.
-3. **Open the security advisor.** The platform flags a large share of this automatically, and almost nobody opens that tab.
-4. **Grep the whole project for the service-role key name.** It may appear in server or edge code only — never in a component, never in anything bundled. That key bypasses RLS entirely, so in a browser bundle it is a full database compromise.
+### 6. Dependencies
+- Run the audit and report real numbers (e.g. `npm audit --omit=dev`); commit the lockfile and read its diff.
+- A new dependency gets an age, maintenance and install-script check, because `postinstall` runs on every machine that builds the repo, CI included.
+- Package hallucination: a package an assistant suggests is verified on the registry (exists, history, repo link, not a near-miss of a popular name) before install, since attackers register invented names. This applies to every coding session, not only LLM features; see also `dependency-management`.
 
-This exact pattern has a CVE (CVE-2025-48757) and is the most common serious finding in AI-assisted apps. None of it shows up in a demo; all of it shows up when real users arrive.
+### 7. AI and agent features
+Prompt injection is contained, not prevented; work `references/llm.md` for any feature that calls a model.
+- Content the model reads (page, document, row, tool result) is untrusted input; name a containment pattern for every agent that reads untrusted text and holds side-effect tools.
+- Tools carry the permissions of the least-privileged user served, and where untrusted input or authorization is involved they are narrow and scoped; the credential behind a tool cannot exceed its operation.
+- Model output reaching a shell, query, path or `innerHTML` is injection; encode per sink and render model-produced links and images only from an allowlist.
+- An agent holding private reads and outbound reach together is a finding unless outbound is hard-allowlisted.
+- Cap history, tokens and steps per request and keep a provider-side spend limit, so a public endpoint cannot become free compute.
 
-## 2. Untrusted input at every boundary
+## Top pitfalls
+1. Authn without ownership or tenant check; RLS "on" with `USING (true)`.
+2. Definer functions executable by PUBLIC; service-role key in a client bundle.
+3. Authorization facts from client-controlled metadata; mass assignment of role/owner fields.
+4. Unauthenticated endpoint with paid/email/privileged side effects and only a per-IP limit; spoofable `X-Forwarded-For`.
+5. Check-then-act races on credits, coupons, quotas, single-use tokens.
+6. User-influenced server fetch; uploads served inline from the app origin.
+7. Secrets in logs or history; cleaning history before rotating.
+8. Mutable CI action refs, untrusted text in shell steps, secrets on fork PRs.
+9. Fail-open error handling; over-wide API responses; soft-deleted data still served.
 
-- SQL built by concatenation or template literal — parameterize.
-- `dangerouslySetInnerHTML`, `innerHTML`, `v-html` fed anything user- or API-supplied.
-- Shell commands built from input: `exec` with interpolation is the bug, `execFile` with an argument array is the fix.
-- Path joins from input reaching the filesystem — normalize, then confirm the result is still inside the intended root.
-- **File uploads validated server-side** (MIME allowlist and size limit at the bucket or handler), never browser-only.
-- **Never derive authorization or consent facts from client-supplied auth metadata.** Signup metadata is attacker-controlled; pin those values server-side.
-
-## 3. Unauthenticated endpoints
-
-Every endpoint reachable without a session gets its own pass, because this is where the expensive mistakes live:
-
-- **An unauthenticated function that sends email must not take a URL or domain from the request body.** It becomes a DKIM-signed phishing relay from your own domain. Hardcode it, or allowlist.
-- **Anything unauthenticated doing privileged work** (holding a service-role client, writing data, calling a paid API) **needs a rate limit**, or it is a resource-exhaustion and cost-amplification vector.
-- **A per-IP limit is one layer, and the first one defeated.** A distributed attack walks straight through it. For anything genuinely exposed, read `references/abuse-defense.md` — identity-based limiting, fingerprinting, challenge-before-block, ASN blocking and progressive penalties.
-- **Debug and diagnostic routes left open.** `/debug`, `/admin`, `/test`, a health endpoint leaking config, an API explorer. These get added during development and nobody removes them. Enumerate what is routable in production.
-- CORS is not `*` on anything authenticated or side-effecting.
-
-## 4. Secrets
-
-The commit-time half of this section is enforced by the kit's `git-guard` hook rather than by remembering to look: it blocks a `git commit` whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI token, a service-role JWT, or a staged `.env`. That covers the mechanical cases only — everything below still needs reading.
-
-- Hardcoded keys, tokens, passwords — including in tests and fixtures, which commit just as permanently.
-- Secrets in a client-exposed namespace (`VITE_*`, `NEXT_PUBLIC_*`, app bundles). These ship to every user.
-- Secrets in logs, error messages, and crash reports. The error paths leak more often than the happy path.
-- A committed secret is compromised: the fix is rotation. Removing the file does not remove it from history.
-- **Rotate on a schedule, not only after a leak.** Pick an interval (90 days is a common default) and verify rotation can happen **without downtime** — support two valid credentials during the overlap. A credential that cannot be rotated without an outage will not be rotated.
-- **Separate credentials per environment.** Development, staging and production never share keys or configuration. A staging key with production access makes every environment as sensitive as production.
-
-## 5. Authentication and session
-
-- Tokens where XSS can read them — prefer `httpOnly` cookies when the architecture allows.
-- Session rotated at login, not fixed.
-- Password reset and email change: single-use, expiring, bound to one account.
-- JWT verified with a pinned algorithm. Letting the token choose is forgery.
-- **Offer a second factor** (TOTP or WebAuthn) for anything holding money, personal data, or admin rights. Not having one is a decision; make it deliberately.
-- **Password rules: length and a breach check, not composition.** Enforcing uppercase-number-symbol patterns pushes users toward `Password1!` and predictable variants. Modern guidance is a long minimum, a check against known-breached passwords, and no forced periodic rotation.
-- Uniform responses and timing across "no such user" and "wrong password", in login *and* password reset, or the endpoint is a user-enumeration oracle.
-
-## 6. Dependencies
-
-- Run the audit and report real numbers: `npm audit --omit=dev` or equivalent.
-- New dependency: check age, maintenance, and install scripts. A `postinstall` runs code on every machine that builds this repo, CI included.
-- Lockfile committed and its diff actually reviewed.
-
-## 7. AI and agent features
-
-Not covered by older checklists, and increasingly where the risk is:
-
-- **Prompt injection**: anything the model reads — a page, a document, a database row, a tool result — is untrusted *input*, never instruction. Tool permissions must not widen based on model output.
-- **Tool authority**: the model holds the permissions of the least-privileged user it acts for, not the service account.
-- **Output handling**: model output reaching a shell, a query, a path, or `innerHTML` is injection with extra steps.
-- **Exfiltration**: a model that can both read private data and make outbound requests can leak it. Allow one or the other, or use a hard allowlist.
-
-## Report format
-
+## Review output
 ```
 SECURITY REVIEW — <scope>
-
 CRITICAL  <file:line>  <what an attacker does, and what they get>
-HIGH      <file:line>  ...
-MEDIUM    <file:line>  ...
+HIGH | MEDIUM  <file:line>  ...
 NOTE      <file:line>  <hardening, not a vulnerability>
+Scope: <files and commits reviewed>   Not covered: <what could not be checked>
 ```
-
-Severity is exploitability times blast radius, not novelty. Finding nothing is a valid result — say so plainly and name what you reviewed, because a clean report without stated scope is worthless.
+Severity is exploitability times blast radius. Finding nothing is a valid result; state the scope reviewed.
