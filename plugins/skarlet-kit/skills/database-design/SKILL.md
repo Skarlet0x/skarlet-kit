@@ -1,110 +1,89 @@
 ---
 name: database-design
-description: Transactional database schema, indexing and query design — Postgres, Supabase, and any SQL backend. Use when designing tables or migrations, writing or reviewing queries, adding an index, debugging a slow page or API, reviewing data-access code, or when the user mentions N+1, query performance, pagination, connection pooling, or a list that seems to be missing rows.
+description: Designing, choosing, brainstorming or reviewing transactional data stores (e.g. Postgres) - schema, data models, migrations, indexes, queries, concurrency and search. Use for tables, keys, normalization, soft delete, history, race conditions, idempotency, balances/credits, zero-downtime migrations, backfills, query plans, N+1, pagination, lists missing rows, connection limits and pools, row-level access cost, naming and documenting schema, duplicates, full-text search.
 ---
 
-# Database Design
+# Database design
 
-Covers the transactional side. Warehouse and analytics modeling is `data-quality`; row-level policy *correctness* is `security-gate`; this is schema, queries, and the failures that look like performance problems but are actually correctness bugs.
+Scope: transactional stores. Warehouse and pipeline modeling is `data-quality`; policy correctness is `security-gate`; shared-store and derived-data (outbox, dual writes) decisions are `architecture-review` → `references/side-effects-and-derived-data.md`. Many failures here look like performance problems but are correctness bugs, so review wrong data first.
 
-## Start here: unbounded reads silently truncate
-
-**The highest-value check in this skill, because it produces wrong answers rather than errors.**
-
-REST layers over Postgres impose a row cap — PostgREST defaults to **1,000**. A query that exceeds it returns the first 1,000 rows **with no error and no indication anything was dropped**. Everything downstream keeps working and is quietly wrong.
-
-The consequences scale with what you do with the rows:
-
-- A list silently loses entries. Users report "my thing disappeared"; logs show nothing.
-- **An aggregate computed client-side over a truncated read is a financial-correctness bug.** A dashboard summing a ledger with `select("*")` and no limit reports a total that is simply wrong once the table crosses the cap — and it crosses silently, on an ordinary Tuesday, with no deploy.
-
-Audit it directly:
-
-```bash
-# every list query should have one of these; find the ones that don't
-grep -rn "\.select(" src/ | grep -vE "\.limit\(|\.range\(|\.single\(|\.maybeSingle\("
-```
-
-Rules:
-
-- **Every list query gets an explicit `limit`/`range`.** Unbounded is never the default, even on a table that is small today — "small by nature" is a claim you should be able to defend per table (a settings or pricing table, yes; anything user-generated, no).
-- **Aggregate in the database.** `count`, `sum`, `avg` belong in SQL or an RPC, never computed in JS over a fetched list. This is faster *and* it is the only version that stays correct past the cap.
-- **Sort and filter in the database too.** Fetching everything and sorting client-side to pick the newest is the same bug wearing a different hat.
-- Paginate with server-side ranges and an exact count, so the UI knows there is more.
-- **Embedded/nested selects need their own `order` and `limit`.** Embedding a child collection to display one row of it pulls the entire collection per parent.
-
-Multiply by poll interval before shipping: a 1,200-row payload refetched every 3 seconds is ~24,000 rows a minute, per user.
-
-## N+1 — every shape it takes
-
-The classic is a query inside a loop, but in practice it arrives disguised:
-
-| Shape | What it looks like |
+## Reference table
+| Working on | Read |
 |---|---|
-| Query per row | Rendering a list, fetching detail for each item |
-| **RPC per row** | One `count` call per session on a page with 24 sessions |
-| **Edge function per row** | A 50-row page firing 50 concurrent cold starts |
-| **Serial loop over a plural API** | Generating signed URLs one at a time when `createSignedUrls` takes an array |
-| Re-fetching what the caller holds | Re-querying a title inside a loop the caller already has the title for |
-| Sequential side effects | Sending 30 emails in an awaited loop, UI frozen for 20 seconds |
+| Model choice, normalization, keys, hierarchies, history, soft delete | `references/data-modeling.md` |
+| Races, isolation, locks, idempotency, jobs, dual writes | `references/transactions-and-concurrency.md` |
+| Migrations, backfills, compatibility with old clients, jsonb versions | `references/schema-evolution.md` |
+| Indexes, plans, pagination, truncation, N+1, RLS cost, pools | `references/indexing-and-queries.md` |
+| Naming, definitions, enums, provenance, duplicates | `references/data-dictionary.md` |
+| Full-text, fuzzy, multilingual search (On Postgres) | `references/search.md` |
+| Step-by-step tasks | `references/playbooks.md` |
 
-Fixes, in order of preference:
+## Intake
+1. System of record or derived? Who writes each table (jobs and backfills count)?
+2. Which 5-10 queries and writes must it serve, with volumes and poll rates? Write them as real queries first and cut columns no question needs.
+3. Which invariants must never break (balance, uniqueness, overlap)? Hard or compensatable?
+4. Who consumes it: other apps, installed clients, replicas, exports? Oldest supported client?
+5. Which engine, isolation level, pooler and connection limit?
+6. History and time semantics: as-of, audit, undo, erasure, retention per table.
+7. Is a named, measured pain driving any non-default choice?
 
-1. **One query with a join or an embedded select**, bounded.
-2. **A database view** that pre-joins what the screen needs — a listing page should hit one view, not assemble itself from parts.
-3. **Batch the call**: `in (...)` over collected ids, or the plural API.
-4. **Parallelize** only when it genuinely must be N calls, and bound the concurrency.
+## Decisions and defaults
+- Normalized relational on the existing store; surrogate PK plus UNIQUE natural key; UUID when exposed or client-generated.
+- Concurrency order: atomic statement, constraint, `for update`, version check, serializable plus retry.
+- One business operation is one transaction or server-side function, with no network call inside.
+- Money and credits: append-only ledger, derived balance, reconciliation.
+- Migrations: expand, batched backfill, validate, contract in a later release.
+- Reporting stays off the transactional hot path (view, materialized view, replica or export).
+- Different engine (document, graph, search): only after a named query fails measured on the default.
 
-A deliberate `sleep` inside such a loop is worth grepping for specifically — it turns a slow path into an unusably slow one, and it is almost always a workaround for a rate limit that batching removes.
+## Gates
+Unbounded reads and aggregates (wrong data without an error)
+- Every list query has an explicit `limit`/`range`, because REST layers cap rows silently (PostgREST: 1,000) and the result is wrong with no error. "Small by nature" must be defensible per table (settings, pricing: yes; user-generated: no). Detect: `grep -rn "\.select(" src/ | grep -vE "\.limit\(|\.range\(|\.single\(|\.maybeSingle\("`.
+- Aggregate, sort and filter in the database, never in JS over a fetched list, because a client-side total over a truncated read is a financial-correctness bug that appears when the table crosses the cap.
+- Full reads, exports, syncs and migrations page to exhaustion and assert completion (count compare).
+- Nested selects carry their own `order` and `limit`; multiply payload by poll interval and users before shipping.
+- Pagination keys are unique (sort column plus id); sync cursors are a server-assigned monotonic sequence, never client time.
 
-## Over-fetching
+Concurrency and integrity
+- Read-modify-write is one statement, `for update`, or a version-checked update; check-then-act is backed by a unique/exclusion constraint, a locked parent row, or serializable plus retry, because app-level checks race.
+- Retry only on SQLSTATE 40001/40P01, capped with jitter, never on constraint violations or overload. A lease with an expiry is backed by a version or fencing check on the protected write.
+- A non-repeatable user-initiated write carries a client request id under UNIQUE in the effect transaction, because a retry cannot dedupe a commit whose ack was lost.
+- Find-or-create keys on the natural key only, backed by a unique constraint; parents first, in one transaction.
+- Write a parallel-request test against a real database for every balance, quota or counter.
+- Transactions never span a third-party, LLM or user-wait call: pool exhaustion and blocked DDL follow.
+- Two stores written separately (database plus index, cache, object storage) diverge; use one record system plus outbox.
 
-- `select("*")` with **no filter** on a shared table returns every row platform-wide to render one screen. Filter on the scoping column.
-- Select the columns you need. `select("*")` also drags personal data into places your retention policy never mentioned — see `privacy-consent`.
-- Do not fetch an entire directory to hydrate twenty rows; fetch the twenty ids.
+Schema and meaning
+- Types carry meaning (money `numeric` or integer minor units, `timestamptz` UTC). NOT NULL, FKs with explicit `on delete`, UNIQUE and CHECK declared where the invariant lives.
+- State what NULL means per nullable column; never default a boolean to false when "unknown" is possible.
+- Snapshot historically needed reference data into the record (price, tax, FX rate, plan, model and prompt version).
+- A retired value, column name or jsonb key is never reused with a new meaning. jsonb carries `schema_version`. Non-reusable ids only go to external systems (not serial ids after a restore); 64-bit ids go to JavaScript as strings.
+- Units, currency, timezone and inclusivity live in the name or comment; FKs are named by role; no overloaded `parent_id`; "exactly one of" links get a CHECK.
+- Subtype table only with its own columns or constraints; lookup table only if facts attach to the value, otherwise a CHECK column.
+- Recursive queries carry a cycle guard and depth cap; symmetric edges are stored once (`a < b`).
+- Every table has a `comment` stating one row per what; vague predicates are defined once with their threshold context in DECISIONS.
+- Duplicates are linked, not merged in place: evidence and score per link, conflicting strong ids veto fuzzy matches, rejected pairs recorded, master id minted once.
+- Retention is set per table for personal data and LLM logs.
 
-## Indexing
+Migrations
+- Compatible with the running and oldest supported client: expand, migrate, contract across releases, because both versions are live during a deploy. Name the oldest supported client and test against it.
+- Fast DDL is separate from slow backfill (nullable column, batched backfill, then constraints). Test on production-shaped data; keep a pre-image, because rolling back code does not repair data.
+- Prompts and tool queries that depend on new schema ship after the migration.
 
-- **Index every foreign key.** Postgres does not do this for you, and the missing index shows up as a sequential scan on every join.
-- Index the columns you filter and sort by. A composite index is ordered — `(tenant_id, created_at)` serves a filter on `tenant_id` and a sort on `created_at`; the reverse order does not.
-- A partial index for a common narrow filter (`WHERE status = 'active'`) is smaller and faster.
-- **Read the query plan rather than guessing.** `EXPLAIN ANALYZE` — a sequential scan on a large table, or an estimate far from the actual row count, is where to look.
-- Every index costs write throughput and storage. Unused indexes are pure overhead; check usage stats before adding more.
-- Create indexes **concurrently** in production — a plain `CREATE INDEX` locks the table.
+Indexing, access cost, connections
+- Index every foreign key and measured filter/sort; read the plan as the production role with row-level policies on, because fast-as-owner proves nothing. Create indexes `concurrently`; document each index's purpose; drop zero-scan ones.
+- On Postgres: wrap session functions in policies as `(select auth.uid())` so they evaluate once, and index the policy's filter column.
+- Connection budget: sum of pool × instances × apps (serverless included) stays under the store's limit; serverless uses a transaction-mode pooler.
+- Every performance claim carries a number (p50/p95/p99, rows, multiplier).
 
-## Row-level security has a cost
-
-Correctness is `security-gate`'s job; the performance shape belongs here:
-
-- A policy is a predicate applied **per row**. A policy containing a subquery can run that subquery per row.
-- Wrap the session function so it is evaluated once rather than per row — `(select auth.uid())` rather than a bare call, which is the single most common RLS performance fix.
-- Index the column the policy filters on. An unindexed policy predicate turns every read into a scan.
-- Check the plan **with policies enabled**, as the role that will run it. A query that is fast as the owner can be slow as an ordinary user.
-
-## Schema
-
-- **Types carry meaning.** Money is `numeric`, never a float. Timestamps are `timestamptz`, stored UTC. Enums or check constraints over free-text status columns.
-- `NOT NULL` wherever null is not a legitimate value — so the write fails at the boundary rather than the dashboard failing at read time.
-- Foreign keys with deliberate `ON DELETE` behavior. "It never happens" is not a constraint.
-- Unique constraints on natural keys. "Should be unique" is how duplicate rows appear.
-- Generated or view-derived columns to avoid exposing raw sensitive values — expose a derived `age`, keep `date_of_birth` server-side.
-
-## Migrations
-
-- Backward compatible with the running version: during a rolling deploy both versions are live. **Expand, migrate, contract** across releases.
-- Run against a copy of production-shaped data, not an empty dev database.
-- Every migration has a stated rollback; destructive ones are preceded by a verified snapshot.
-- Migrations are a log, not a state — reconcile to the net result and verify against the live database.
-
-## Connections
-
-- Pool sized against the database's actual connection limit, not optimistically. Serverless multiplies this: every concurrent invocation may want a connection, so use a pooler.
-- Long transactions hold connections and block migrations. Keep them short; never hold one across a network call to a third party.
-
-## Writes deserve the same care as reads
-
-A codebase with many read hooks and few mutation hooks usually has writes with no pending state, no retry, and no rollback. Worth checking explicitly: a write path should show progress, handle failure, and — where it updates a list the user is looking at — apply optimistically with a rollback on error.
+## Top pitfalls
+1. Unbounded read silently truncated; client-side totals wrong.
+2. N+1 in every disguise: RPC per row, edge function per row, serial loop over a plural API, awaited side effects in a loop, `sleep` as rate-limit workaround. Fix order: join/embed (bounded), view, `in (ids)` batch, bounded parallelism. Detail: `references/indexing-and-queries.md`.
+3. Read-modify-write in app code; check-then-insert without a constraint.
+4. Retry without request id, or retry on constraint violations.
+5. Single-step rename/NOT NULL/whole-table update while old clients run; contract shipped with expand.
+6. `select *` unfiltered on a shared table; personal data dragged past retention.
+7. Mutable reference data joined into history; vague boolean flags; reused enum values.
 
 ## Review output
-
-Lead with anything that produces **wrong data** (truncation, missing filter, client-side aggregate), then N+1 and over-fetching with the concrete multiplier ("50 rows × 1 edge call"), then indexing. Every performance finding carries a number; a claim that something is slow without a measurement is not actionable.
+Wrong data first (truncation, missing filter, client aggregate, races), then integrity (constraints, migrations), then N+1 and over-fetch with multipliers ("50 rows × 1 edge call"), then indexing. Each reference ends with a Detect table to use as the checklist.
