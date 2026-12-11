@@ -17,21 +17,23 @@ Ask in this order:
 4. **Is it maintained?** Last release, open issue trend, whether a security report has ever been answered. A package with one maintainer and no release in two years is one you will end up owning.
 5. **Can I remove it later?** A library touching every file is a marriage. One behind an adapter is a rental.
 
+**Verify a model-suggested package exists and is reputable before adding it.** Models invent plausible package names, and attackers register those names (package hallucination, Wilson ch. 6). Look the name up in the registry, check the publisher, creation date, download history and repository link, and compare it against the library you meant. Do this for every package a model proposes, including your own suggestions in an agent session, because a nonexistent name that installs is a squatted one.
+
 **Check for an install script.** A `postinstall` runs arbitrary code on every machine that builds the repo, CI included. That is not a reason to refuse the package, but it is a reason to look.
 
 ## Lockfiles
 
-- **Committed, always** — including for libraries, where the lockfile pins your *development* environment even though consumers resolve their own.
+- Committed in every project, including for libraries, where the lockfile pins your *development* environment even though consumers resolve their own.
 - CI installs from the lockfile in frozen mode (`npm ci`, `uv sync --frozen`, `poetry install --sync`), so a build never silently resolves something new.
 - **Review the lockfile diff.** A one-line manifest change that alters four hundred lockfile lines deserves a look; that is where a compromised transitive package arrives.
-- Never hand-edit a lockfile. Change the manifest and regenerate.
+- Change the manifest and regenerate rather than hand-editing a lockfile, because a hand edit drifts from what the resolver would produce.
 - One package manager per project. Two lockfiles means two different dependency graphs and a bug nobody can reproduce.
 
 ## Version ranges
 
 - Applications pin tightly and upgrade deliberately; the lockfile makes this concrete.
 - Libraries use ranges, so consumers are not forced into conflicts.
-- **Pin exactly anything that has burned you**, and anything where a patch release changed behavior.
+- Pin exactly anything that has burned you, and anything where a patch release changed behavior.
 - Pin CI actions and base images to a digest or SHA, not a moving tag — a tag can be repointed at different code.
 
 ## Upgrading
@@ -40,7 +42,7 @@ Little and often. A dependency two majors behind is a project; the same dependen
 
 - **Automate the proposal, not the merge.** A bot opening upgrade PRs is good; auto-merging them without tests passing is how a supply-chain compromise ships itself.
 - **Patch and minor**: batch them, let CI decide, glance at the changelog.
-- **Major**: one at a time, on its own branch, with the migration guide open. Never bundle two majors — when something breaks you will not know which caused it.
+- **Major**: one at a time, on its own branch, with the migration guide open. Do not bundle two majors: when something breaks you will not know which caused it.
 - Upgrade the framework before the things that plug into it.
 - **A cooldown before adopting a brand-new release** is cheap insurance. Most compromised-package incidents are caught within days, and nothing is gained by installing a version that is hours old.
 - Read the changelog for *behavior* changes, not just API changes. The dangerous ones compile fine and do something different.
@@ -49,8 +51,9 @@ Little and often. A dependency two majors behind is a project; the same dependen
 
 - Run the audit and fix what is genuinely exploitable: `npm audit --omit=dev`, `pip-audit`, `cargo audit`.
 - **Triage rather than chase zero.** A vulnerability in a dev-only tool is not the same as one in a request path. Record why something is accepted, so the next person does not re-litigate it.
-- Typosquatting is real: check the package name character by character on first install, especially for a name you typed from memory.
+- Typosquatting is real: check the package name character by character on first install, especially for a name typed from memory or suggested by a model.
 - Prefer packages with provenance or signed releases where available.
+- Third-party MCP servers, agent plugins and tools are dependencies too: name the source, pin a version or commit, and review the code or permissions before enabling, because they run with your agent's access and can change under an unpinned reference (Wilson ch. 9; Albada ch. 4). Re-review on every version bump.
 - See `security-gate` for the supply-chain picture.
 
 ## Removing

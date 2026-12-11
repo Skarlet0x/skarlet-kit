@@ -1,6 +1,6 @@
 ---
 name: project-bootstrap
-description: Set up a new or existing repo with the kit's conventions — a thin CLAUDE.md, sensible gitignore, the right skills wired in, and the rest of the .claude/ layout (settings, rules, agents, hooks, .mcp.json) added only where it earns its place. Use when starting a new project, initializing a repo, onboarding an existing codebase to these standards, deciding whether something belongs in a skill vs. a rule vs. a hook vs. an agent, or when the user asks to set up CLAUDE.md, .mcp.json, or apply their standards to a project.
+description: Set up a new or existing repo with the kit's conventions — a thin CLAUDE.md (100 lines at most), the required docs for the project type, sensible gitignore, the right skills wired in, and the rest of the .claude/ layout (settings, rules, agents, hooks, .mcp.json) added only where it earns its place. Use when starting a new project, initializing a repo, onboarding an existing codebase to these standards, deciding whether something belongs in a skill vs. a rule vs. a hook vs. an agent, or when the user asks to set up CLAUDE.md, .mcp.json, or apply their standards to a project.
 ---
 
 # Project Bootstrap
@@ -13,11 +13,11 @@ Everything in `CLAUDE.md` is in context on every turn of every session. A 500-li
 
 | Layer | Loads | Holds |
 |---|---|---|
-| `CLAUDE.md` | always | ~40 lines: stack, commands, hard rules, pointers |
+| `CLAUDE.md` | always | at most 100 lines (aim for 50): stack, commands, hard rules, pointers |
 | Skills | when the description matches | the deep material |
 | `references/` in a skill | when that skill reads it | the long tail |
 
-**Keep `CLAUDE.md` under about 50 lines.** If something is only relevant sometimes, it belongs in a skill, not here.
+**Keep `CLAUDE.md` at 100 lines or fewer, aiming for 50.** The cap is hard because instruction adherence drops as the always-loaded file grows. If something is only relevant sometimes, it belongs in a skill, not here. Point to docs with backticked paths rather than `@imports`, because imports load alongside the file and save no context.
 
 ## The full `.claude/` layout
 
@@ -59,18 +59,21 @@ An agent is a different *actor*: its own tool list, sometimes its own model, inv
 
 2. **Write `CLAUDE.md`** from `templates/CLAUDE.md`, filling every placeholder with real values. Verify the commands actually run before writing them down — a README describing a setup that does not work costs someone an hour before they stop believing it.
 
-3. **Check the basics**, and report rather than silently fixing:
+3. **Create the required docs.** Map the repo to a column of the docs matrix in `repo-structure` → `references/docs-matrix.md`. Create every R doc for that type from `templates/docs/` (`ARCHITECTURE.md`, `DECISIONS.md`, `OPERATIONS.md`, `SECURITY.md`, `THREAT_MODEL.md`, `DATA_INVENTORY.md`, `EVALS.md`, `CHANGELOG.md`, `DESIGN.md`), filling what is known and marking the rest as open questions rather than inventing content. List r docs as offers, not created. Create `AGENTS.md` only if another agent is in use, and import it from `CLAUDE.md` with `@AGENTS.md`.
+
+4. **Check the basics**, and report rather than silently fixing:
    - `.env` and credentials gitignored **and not already tracked**: `git ls-files | grep -Ei 'env|\.pem$|key|keystore'`. A gitignore entry does nothing for an already-committed file.
    - `.env.example` documents every required variable without real values.
    - Lockfile committed.
    - A `README` that says what the project is and how to run it.
    - If `.claude/settings.local.json` exists, it's gitignored — same reasoning as `.env`, and same check for whether it's already tracked.
+   - `CLAUDE.local.md` gitignored; no `.md` outside the location rule's allow-list; no `.github/` copy shadowing a `docs/` health file; `docs/` not the Pages source.
 
-4. **Name the relevant skills** in `CLAUDE.md` so they are discoverable, but do not restate their content.
+5. **Name the relevant skills** in `CLAUDE.md` so they are discoverable, but do not restate their content.
 
-5. **Decide if this repo needs more than `CLAUDE.md` + skills.** Most don't. Add a rule, hook, agent, or `.mcp.json` only for a concrete case from the table above — never as an "in case we need it later" scaffold. An empty `.claude/rules/` or `.claude/hooks/` directory is worse than no directory: it signals a convention nobody followed through on.
+6. **Decide if this repo needs more than `CLAUDE.md` + skills.** Most don't. Add a rule, hook, agent, or `.mcp.json` only for a concrete case from the table above — never as an "in case we need it later" scaffold. An empty `.claude/rules/` or `.claude/hooks/` directory is worse than no directory: it signals a convention nobody followed through on.
 
-6. **For an existing codebase**, offer a baseline pass rather than running it unasked: `ship-gate` at phase `internal` to see where it stands, and `maintainability-review` on recent work.
+7. **For an existing codebase**, offer a baseline pass rather than running it unasked: `ship-gate` at phase `internal` to see where it stands, and `maintainability-review` on recent work.
 
 ## What goes in CLAUDE.md
 
@@ -79,7 +82,9 @@ Only what is true on every turn:
 - What the project is, in one line.
 - Stack and versions.
 - The commands: dev, build, test, lint, deploy.
-- **Hard rules** — the things that must never be violated, stated as rules rather than suggestions.
+- **Hard rules**: invariants stated as rules, each with its reason when not obvious, including "never push directly to `main`; every change lands through a PR".
+- `Comments: ai | human | both` (default: match surrounding code); see `maintainability-review` → `references/comments.md`.
+- Pointers to the project's docs as backticked paths.
 - Anything genuinely surprising about the repo: a non-obvious directory layout, a generated file that must not be hand-edited, a service that must be running locally.
 
 ## What does not
