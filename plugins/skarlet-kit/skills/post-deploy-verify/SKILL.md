@@ -7,7 +7,12 @@ description: Verification pass immediately after a deploy or release goes out. U
 
 A green pipeline means the artifact was delivered. It does not mean the release works. These are the failures that only appear in production: wrong environment variables, broken redirects, stale caches, trackers firing when they shouldn't.
 
-`references/post-deployment.md` holds the full itemized list — read it when doing a complete pass rather than a fast check.
+| Working on | Read |
+|---|---|
+| Complete itemized pass rather than a fast check | `references/post-deployment.md` |
+| Telemetry queries for the first hour (group by `release`, strata, LLM checks) | `monitoring-alerting` → `references/playbooks.md` (playbook 9) |
+| Rollout mechanics, rollback command, halting a staged release | `ci-cd` → `references/release-strategies.md`, `references/playbooks.md` |
+| Something is already broken | `incident-response` |
 
 ## First five minutes
 
@@ -18,7 +23,7 @@ In order, from "is it there" to "is it right":
 3. **The primary journey works against production**, performed for real — signup, core action, confirmation. Not a health check.
 4. **Console and network on the live site**: no red errors, no failed requests, no CSP violations.
 5. **Deep-link a sub-route directly.** Catches a missing SPA rewrite — always found by a user, never by you.
-6. **Error rate against the pre-deploy baseline.** Capture the baseline *before* deploying, or this number means nothing.
+6. **Error rate for the new `release` against the old one.** When events carry `release` (cron and job runs included), group by it and compare concurrently, so no pre-deploy baseline is needed. When they do not, capture the baseline before deploying or the number means nothing.
 
 ## Privacy verification — production, fresh incognito, DevTools open
 
@@ -40,16 +45,19 @@ The most-skipped section, and the one regulators actually look at. Not verifiabl
 
 ## First hour
 
+Watch for 30-60 minutes, answering four questions: does it do what was expected, how does it compare with the previous release, are people using the changed path, is anything abnormal emerging. Compare within strata (same route, platform, cohort), because a shift in traffic mix can fake a regression.
+
 - Watch for a *new* error signature, not just a higher count. A novel error outranks a slightly elevated familiar one.
 - Confirm background jobs, cron, queue consumers and edge functions picked up the new version — they often deploy separately and keep running old code.
 - Migrations completed rather than stalling behind a lock.
 - Caches serving new assets. A stale CDN entry gives users a half-updated app that no test covers.
 - Mobile: crash-free rate for this version specifically; hold the staged rollout until it holds.
+- LLM features: the live prompt hash and model id match the release manifest, canary prompts (known-answer smoke prompts) pass, and the refusal and format-failure rates sit in their usual band.
 - Cost sanity: API volume, token spend, email sends, storage growth against yesterday. Nothing caught in a retry loop.
 
 ## Rollback triggers
 
-Decide these before you need them — judgment degrades once something is wrong. Roll back rather than fix forward when any is true:
+Decide these before you need them, because judgment degrades once something is wrong. Roll back early unless a flag can switch the path off; roll back rather than fix forward when any is true:
 
 - Users cannot sign up or log in.
 - Data is being written incorrectly or lost.

@@ -7,7 +7,12 @@ description: Method for finding the actual cause of a bug rather than a plausibl
 
 The failure this exists to prevent: **changing code that looks suspicious, seeing the symptom disappear, and calling it fixed.** That produces a codebase of defensive patches around causes nobody found, and the bug returns in a different shape.
 
-The discipline is short: **reproduce, narrow, hypothesize, test one thing, verify the mechanism.** Skipping straight to a fix is the mistake.
+The discipline is short: reproduce, narrow, hypothesize, test one thing, verify the mechanism. Skipping straight to a fix is the mistake.
+
+| Working on | Read |
+|---|---|
+| Failure that lives in production and the answer is in telemetry (events, traces, release comparison) | `monitoring-alerting` → `references/debugging-in-production.md` |
+| Production is down right now | `incident-response` (mitigate first, diagnose after) |
 
 ## 1. Reproduce it first
 
@@ -35,6 +40,17 @@ Halve the search space rather than guessing at causes:
 - Comment out half the feature. Does the symptom survive?
 - Minimize the reproduction until every remaining line is necessary. Doing this usually reveals the cause before you finish.
 
+## 3b. When the evidence is in production telemetry
+
+Reproduction is often impossible, but the data to find the cohort is already in the events. Run the loop instead of flipping dashboards:
+
+1. Confirm the change is real: compare against the same hour yesterday, within the same `release` and cohort, excluding synthetic traffic. An extreme window regresses to the mean on its own, so require a second window before concluding.
+2. Compare events inside the anomaly with events outside it, field by field (release, route, tenant, platform, flag, error class, dependency, model id), and sort by how much each field's share differs.
+3. Filter to the strongest field and repeat until one more split explains nothing; then read a handful of raw events or traces.
+4. Name the mechanism as a falsifiable prediction before touching code.
+
+Checking that dashboards happen to wiggle together confirms a hunch and finds only the dimensions someone chose in advance. Compare `release` on live events against what you shipped before anything else, since workers, crons and edge functions often keep running old code. When the investigation shows the data could not answer the question, add the field that would have, in the same change as the fix.
+
 ## 4. Hypothesize, then test *one* thing
 
 - State the hypothesis as a **falsifiable prediction**: "if the cache is stale, then clearing it makes this pass."
@@ -52,6 +68,7 @@ Then:
 - Confirm the failing reproduction now passes, and that it **failed before the fix** — a test that never failed proves nothing.
 - Check for the same pattern elsewhere. Bugs of this class rarely occur once.
 - Keep the reproduction as a regression test.
+- Add the telemetry field or alert that would have shortened the investigation, since the next bug of this class should not need the longest-tenured person.
 
 ## Common causes, roughly by frequency
 
