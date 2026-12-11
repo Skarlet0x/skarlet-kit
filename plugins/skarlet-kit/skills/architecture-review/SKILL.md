@@ -1,79 +1,69 @@
 ---
 name: architecture-review
-description: System design and architecture judgment — service boundaries, coupling, state, API contracts, and scaling. Use when designing a new system or feature, choosing between architectural options, adding a service or queue, designing an API, reviewing a technical design or RFC, deciding how to split or merge components, or when the user asks about scalability, system design, or "how should I structure this".
+description: Designing, choosing, brainstorming or reviewing software architecture: style (modular monolith, layered, pipeline, microkernel, service-based, event-driven, microservices, serverless), split vs merge, boundaries, shared data stores and ownership, API contracts and versioning, sync vs async, orchestration, sagas, ADRs and ARCHITECTURE.md, risk, fitness functions, migration and decommissioning. Use for system design, RFC or design-doc review, "how should I structure this", adding a service or queue.
 ---
 
-# Architecture Review
+# Architecture review
 
-Most architecture damage is done early and cheaply, by a decision nobody wrote down. Two questions carry most of the value: **what does this couple to?** and **what happens when it fails?**
+Most architecture damage is done early, cheaply, by a decision nobody wrote down. Two questions carry most of the value: what does this couple to, and what happens when it fails. Resist architecture first: a function, then a module, only then a deployable. For an independent pass over a design doc, RFC or a whole repo's shape, the `architecture-reviewer` agent is available; it reads the repo next to the document, where intent and reality tend to disagree.
 
-For a written design doc or RFC, or an audit of an existing codebase's shape, hand it to the `architecture-reviewer` agent — it reads the repo alongside the document, which is where intent and reality turn out to disagree.
+## Where to read
+| Working on | Read |
+|---|---|
+| Choosing a style, stack-fit, pipeline/microkernel/event-driven | `references/styles.md` |
+| Split or merge, reuse, module shape, integrators and disintegrators | `references/decomposition-and-boundaries.md` |
+| Shared store, table owners, reading others' data, connection budget | `references/data-ownership.md` |
+| API shape, versioning, sync vs async, orchestration, event payloads, dependency failure | `references/contracts-and-integration.md` |
+| Outbox, dual writes, idempotency, jobs, derived data, reconciliation | `references/side-effects-and-derived-data.md` |
+| ADRs, ARCHITECTURE.md, diagrams, weighted trade-offs, risk | `references/decisions-and-docs.md` (doc locations: `repo-structure` → `references/docs-matrix.md`) |
+| Structural CI checks and ratchets | `references/fitness-functions.md` |
+| Config, stateless processes, bulkheads, SLOs, health checks | `references/config-and-operability.md` |
+| Task recipes (new app, style, split, share store, API, ADR, review, migration, decommission, fitness) | `references/playbooks.md` |
 
-## Start by resisting the architecture
+Lifecycle work (definition of done, migration-done, deprecation signposting, decommission checklist) is playbooks 8 and 9.
 
-The most common failure is not a bad design — it is an elaborate design for a problem that does not exist yet.
+## Intake (answer before recommending)
+1. Which three or fewer characteristics are measurable drivers, and which is least important?
+2. Who consumes each contract, and can they redeploy with you (installed apps, desktop builds)?
+3. Which data is the system of record, and who writes each table (jobs included)?
+4. Does more than one app touch the same data store?
+5. Which hops are async, and what does the user see when they later fail?
+6. What ops capacity exists (alerts, on-call, tested restore)?
+7. What is hard to reverse here? Design effort goes there.
+8. What measurement justifies any new deployable (churn, rates, round-trip latency)?
 
-- Can this be a function in the existing codebase? A module? Only then a service.
-- Splitting a service you do not need converts a function call into a network call with partial failure, versioning, and deployment coordination. That is a large permanent cost for a speculative benefit.
-- A modular monolith with clean internal boundaries is a better default than microservices for almost everything a small team builds, and it leaves the split available later.
-- Name the specific pain driving the change — independent scaling, independent deploy, team ownership, blast-radius isolation. "It's cleaner" is not one of these.
+## Defaults
+- Modular monolith; one store per app; modules per capability; tables partitioned per module.
+- Sync by default; async only with a failure path, a dead-letter destination and a stuck-work query.
+- Boring stack; more than two new technologies per project is a flag.
+- A flow with external side effects is a state machine with a transition table; one orchestrator owns workflow state.
+- Share plumbing, duplicate domain models across contexts; share only slow-changing code (check git churn).
+- Version contracts only where a consumer cannot redeploy with you; expand, then contract.
+- Design it twice for significant interfaces and schemas; a decision entry for each costly or hard-to-reverse choice, with revisit trigger and compliance check.
 
-## Boundaries
+## Gates
+- **Resist the split.** A new deployable needs a named, measured disintegrator (churn, scaling, fault isolation) that survives the integrator check (shared transaction, joins, shared domain code, workflow chatter). Splitting turns a call into a network call with partial failure, versioning and coordinated deploys, a permanent cost for a speculative benefit. "It's cleaner" is not a driver.
+- **Style:** name the characteristics that need structure, then take the simplest style that covers them. More than two new technologies in a project is flagged; each new technology or framework-level dependency gets a DECISIONS entry, because inherited unrecorded choices get relitigated.
+- **Boundaries:** couple to contracts, never to another component's tables, because their schema silently becomes your API. Depend inward toward stable things; no import cycles; components that always deploy together are one component.
+- **Shared stores:** default one store per application. Share only for an integrator (shared users or entities, cross-app joins, an atomic write across apps); cost alone is recorded as the reason. If shared: a namespace and scoped credential per app, one named writing owner per table (cron jobs and backfills count), cross-app reads through a published contract, no cross-namespace references except one shared identity table, and measured split triggers in a DECISIONS entry. A shared store is one change, failure and restore unit, so an access-control mistake or runaway query can cross apps.
+- **State:** one system of record per datum, with derived data rebuildable and reconciled on a schedule. A database write plus an external effect goes through an outbox (event row in the same transaction), because dual writes diverge permanently with no error even when every write succeeds. Anything retryable is idempotent, with the dedup record in the same transaction as the effect.
+- **Contracts:** version only where a consumer cannot redeploy with you; changes are expand, migrate, contract, because rolling deploys run both versions at once. Pagination on every list, one machine-readable error shape, and removing a field, narrowing a type or making an optional field required counts as breaking.
+- **Failure:** every network call has a timeout; retry only transient errors with backoff and jitter; breakers where a pool can be exhausted or a dependency has a rate cap; each external dependency records its SLA (or "none") and its degraded behaviour. Build and test the rollback switch before a risky refactor. A synchronous dependency removes fault isolation; say so in ARCHITECTURE.md.
+- **Decisions and docs:** each entry states context, options with downsides (including do-nothing), weighted comparison, consequences, revisit trigger and a compliance line. Supersede and cross-link instead of editing history; search DECISIONS and git history before removing an odd legacy structure. Update ARCHITECTURE.md and DECISIONS.md in the change that alters the behaviour.
+- **Fitness functions (repo CI, the tier above hooks):** every structural rule has a check or is labelled `manual: <cadence>`, because a rule nobody runs is not a rule. From three modules up: no import cycles, declared layer direction, directories match the component table, and a fan-in/fan-out ratchet. Always: decisions integrity (required fields, closed status set, supersede links in both directions) and doc pointers that resolve. With a declared shared store: a catalog check for cross-namespace references outside an allowlist. Local and CI run the same versioned script.
+- **Migrations:** "done" is written at kickoff and means the old path including its config, keys, docs and jobs is gone; the rollback switch exists first. A half-migration is the worst state (playbook 8). Decommissioning follows playbook 9.
 
-- A boundary is worth drawing where the **data** is genuinely separate, not where the nouns are. Splitting by noun produces services that cannot answer a question without three network calls.
-- Two components that must deploy together are one component. If a change routinely touches both sides of a boundary, the boundary is in the wrong place.
-- Coupling to a *contract* is fine. Coupling to another component's **database** is the one to refuse — it makes their schema your API, permanently and invisibly.
-- Depend inward, toward stable things. Business logic should not import the web framework or the ORM.
-- Cyclic dependencies between modules are a design bug, not a build problem.
-
-## State is the hard part
-
-Everything difficult in distributed systems is state:
-
-- Name the single source of truth for every piece of data. Two systems that both believe they own a value will diverge, and you will find out from a customer.
-- A cache is a second copy with a staleness window — state its TTL and what a stale read costs.
-- Anything retryable must be idempotent. For APIs that means an idempotency key; for jobs, an upsert on a business key. A retry that duplicates a payment is the canonical version of this bug.
-- Prefer recomputing over storing derived state. Stored derived state goes stale silently.
-- Distributed transactions are almost never the answer. Prefer one owner, or an explicit saga with a compensating action you have actually written.
-
-## Config and process — the twelve-factor subset that still matters
-
-- **Config lives in the environment**, not in the code, and differs between deploys. One build artifact promotes through environments unchanged.
-- **Processes are stateless and disposable.** Anything in local memory or on local disk is lost on the next deploy — sessions, uploads, and caches all need a backing service.
-- **Logs are an event stream to stdout**, not files the app manages.
-- **Dev/prod parity**: the further they drift, the more bugs appear only in production. A different database engine between dev and prod is a bug generator.
-- Explicit, isolated, locked dependencies. No reliance on anything installed globally.
-- Admin and migration tasks run as one-off processes against the same release, not by hand on a box.
-
-## API contracts
-
-- Version from day one. Adding `/v1` costs nothing now and is painful to retrofit.
-- **Expand, then contract.** Add the new field, migrate consumers, remove the old one in a later release. Both versions run simultaneously during a rolling deploy — a change that assumes otherwise breaks mid-deploy.
-- Pagination on every list endpoint, before the collection gets big. Cursor over offset for anything that changes while being read.
-- One error shape across the whole API, with a machine-readable code. Clients branch on codes, not on message text.
-- Never break a consumer silently: removing a field, narrowing a type, or making an optional field required are all breaking.
-
-## Failure behavior
-
-Design the failure path deliberately, because it is what determines whether an outage is contained:
-
-- Every network call has a timeout. An unbounded call is an outage waiting for a slow dependency.
-- Retries use backoff and jitter, and only on transient errors — never on validation failures. Synchronized retries turn a blip into a thundering herd.
-- Circuit breakers on anything in a request path, so a slow dependency sheds load rather than exhausting your connection pool.
-- Define degraded behavior per dependency: what still works when the cache, the search index, or the email provider is down? "Everything 500s" is a choice, usually an unintended one.
-- Bulkhead the pools so one slow dependency cannot consume all your capacity.
-
-## Operability
-
-- Define an SLO before you need one, and let it decide the tradeoff: an error budget converts "are we reliable enough?" from an argument into a number.
-- Every service emits a request id that survives across service boundaries — without it, debugging a multi-service failure is guesswork.
-- Health checks reflect real dependency state, not a hardcoded 200.
-- Alert on symptoms users feel (latency, error rate, staleness), not on causes (CPU). Cause-based alerts page you for things nobody noticed.
-
-## Write the decision down
-
-An ADR is a page: **context, the decision, alternatives considered, consequences.** The value is the alternatives and the consequences — six months later the question is always "did we consider X, and what did we accept?" Keep them in the repo beside the code, and mark one superseded rather than editing history.
+## Top pitfalls
+1. Splitting for cleanliness with no measured disintegrator.
+2. Apps sharing a store out of convenience, becoming one change and failure unit.
+3. Two writers per table; cron and backfill writers unlisted.
+4. An async hop with no user-visible failure path or stuck-work query.
+5. A DB write plus an external call without an outbox.
+6. Entity-named components (`XManager`) and shared domain libraries that change weekly.
+7. Decisions with no alternatives, downsides, weights or revisit trigger; "best practice" as rationale.
+8. Half-finished migrations; old config, keys and jobs left running.
+9. Structural rules written in docs with no check.
+10. Goals that name a tool, a smuggled decision; design effort not proportional to irreversibility.
 
 ## Review output
-
-State the decision being made, the constraint that actually drives it, and what it costs. For each finding: what breaks, under what load or failure, and the smallest change that addresses it. Distinguish **"this will not work"** from **"this will be expensive to change later"** — they lead to different decisions.
+State the decision being made, the constraint that actually drives it, and what it costs. Label each finding blocking, optional or preference, approach-level issues before details. For each: what breaks, under what load or failure, and the smallest change that addresses it. Separate "this will not work" from "this will be expensive to change later". Where the right answer is "do the simpler thing", say it first.

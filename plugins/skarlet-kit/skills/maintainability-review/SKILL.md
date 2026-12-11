@@ -1,67 +1,68 @@
 ---
 name: maintainability-review
-description: Review code for correctness traps, dead weight, and decay that tests do not catch. Use when reviewing a PR or diff for quality, cleaning up or refactoring, auditing a codebase for tech debt, checking whether code does what it claims, or when the user asks for a code review, "does this look right", or help making code more maintainable.
+description: Review, design, refactor and comment code for maintainability. Use when designing or reviewing a PR, module, interface or API; brainstorming or choosing between designs; refactoring, cleaning up, removing dead code or half-migrations, auditing tech debt; naming; error-handling placement; complexity, coupling, cohesion, deep modules, information hiding, pass-through, "does this look right"; writing or reviewing comments and docstrings.
 ---
 
-# Maintainability Review
+# Maintainability review
 
-Quality review, not a bug hunt — use `security-gate` for vulnerabilities. The target is code that will be wrong later, or that is already lying about what it does.
+Quality of design and code, plus comments: code that will be wrong later, or is already lying about what it does. Not security (`security-gate`), not system shape (`architecture-review`). For an independent pass over a whole PR or branch, the `code-reviewer` agent is available; it works in a context that has not already talked itself into the design.
 
-For a whole PR or branch, hand it to the `code-reviewer` agent instead — same checks, but in a context that has not already talked itself into the design.
+## Where to read
+| Working on | Read |
+|---|---|
+| Is this design good: depth, hiding, layering, coupling vocabulary, error ladder, naming | `references/design-principles.md` |
+| What to flag, how to detect it, severity, fix (each section ends in Detect rows) | `references/red-flags.md` |
+| Which comment, which format, which audience, selection policy | `references/comments.md` |
+| When and how to refactor, migrate patterns, track debt, delete dead code | `references/refactoring.md` |
+| Step-by-step: PR review, interface design, refactor, comments, simplify, dead code, naming, errors | `references/playbooks.md` |
 
-## Start with: does it actually do what it says?
+## Intake
+1. Task type: review, design a module or interface, refactor, comments, naming, error handling, cleanup?
+2. Project `CLAUDE.md` `Comments:` value (`ai | human | both`) and any path rules?
+3. Existing convention for this job in the repo? Find one instance first.
+4. Public or exported surface, internal, or a cross-deployable contract (table, RPC, API)?
+5. Tests that pin behaviour, and gates available (lint, types, CI)?
+6. Anything half-migrated or flagged as debt nearby? Can the change be undone cheaply?
 
-The highest-yield check in this whole skill, because it finds defects that pass every test and look correct in review.
+## Defaults
+- Review order: does it do what it says, then claims against code, interface, errors, names, comments, dead weight, production signal.
+- Leave the area better; refactor commits stay separate from behaviour commits.
+- Design significant interfaces twice and write the interface comment first. The common case is one call; options exist only for caller-owned decisions.
+- Error ladder: define out, then mask, aggregate, crash, surface.
+- Match the existing pattern; a migration converts every use and deletes the old.
+- Names carry a precise role, one term per concept, distinct types for distinct ids.
+- Severity: W (wrong now), H (will hurt later), N (note). Cross-module flags need two evidence sites with `file:line`; local flags stand on one.
 
-**Handlers that report success without doing anything.** Grep submit handlers for a success toast or a `setState(confirmed)` with no `await`, `fetch`, `rpc` or mutation anywhere in scope. A production submit handler once told users their request had been confirmed and a notification sent, while making zero network requests and discarding the submission entirely. Cheap static check, enormous yield:
+## Gates
+- **Does it do what it says.** Run this first, because it finds defects that pass every test and read correctly in review. Success handlers with no work behind them were once shipped to production: a submit handler told users their request was confirmed and notified while making zero network requests. Check:
+  ```bash
+  grep -rn "toast.success\|setSubmitted(true)\|setConfirmed(true)" src/ -A6 -B12 | grep -L "await\|fetch\|mutate\|rpc"
+  ```
+  Same suspicion for a `catch` that shows success or continues silently, an optimistic update with no rollback, a validated value that is never sent, and a flag checked in the UI but not on the server.
+- **Check what actually executed**, not what is configured: a test framework with no test files, a linter with every rule off, a CI step that exits 0 on failure.
+- **Dead dependencies:** for each manifest entry, grep for an import and flag zero hits. This finds abandoned migrations as well as bloat; an unused theme library once shipped dead tokens worse than the live ones while looking like a finished feature. Anything with a `postinstall` script, or replaceable by twenty lines, must justify itself.
+- **Verify claims against code**, not the PR story: a described test is the test file, a described migration is a grep count of old patterns.
+- **Extraction:** extract for a reason other than length, because length-driven splits create conjoined methods. Extract only where the child reads without the parent and the parent without the child.
+- **Half-migrations are findings.** New pattern beside old is the worst state; "done" means the old path, config, keys, docs and jobs are gone. Debt markers carry an issue link and a removal condition.
+- **When in Rome:** before adding code for a job the repo already does, find an existing instance and match it, because agents default to generic idioms and leave two ways of doing one thing.
+- **Error branches** are executed by a test or deleted. Masked errors need a stated reason the caller cannot act on them.
+- **Production signal:** new behaviour adds an event field or span, so the question "how will I know this works in production" has an answer.
+- **Optimisations** ship with a reference-equivalence test and a before/after benchmark including memory (see `performance`).
+- **Complexity:** cyclomatic complexity flagged at 10, target under 5 for new and generated code.
+- **Comments** follow `references/comments.md`. Project `Comments:` sets the style; when unset, match the surrounding code's comment density, naming and idiom, and apply `both` to new modules (native doc comments with contracts on public interfaces and module headers, one-line `Prefix: claim` breadcrumbs elsewhere). Precedence: user instruction, path-scoped rules, project setting, default. Never leave commented-out code or bare TODOs; update or delete every comment in the scope of changed code in the same diff, because wrong comments are the measured harm.
+- **Docs decay too:** a README describing a setup that no longer works, or a checklist unticked for two quarters, costs more than none. Tier long lists.
 
-```bash
-grep -rn "toast.success\|setSubmitted(true)\|setConfirmed(true)" src/ -A6 -B12 | grep -L "await\|fetch\|mutate\|rpc"
-```
+## Top pitfalls
+1. Recommending extraction for length; conjoined methods result.
+2. Reviewing the PR story instead of the code: a success handler with no call, a catch showing success.
+3. Wrong or stale comments, bare TODOs, commented-out code.
+4. Half-migrations: "count = 0" with the old path hidden under another name.
+5. Masking an error the caller needed; untested error branches.
+6. Back-door leakage: two apps reading one table with no contract.
+7. Pass-through variables and wrappers that add a layer without a new abstraction.
+8. Knobs nobody asked for; hidden policy callers need.
+9. Vague or doubled names; one primitive type for distinct ids.
+10. Mixing refactor with behaviour change; no pinning tests.
 
-Related patterns worth the same suspicion:
-- A `catch` that shows a success message, or swallows the error and continues as if nothing happened.
-- An optimistic UI update with no rollback on failure.
-- A form that validates, disables the button, and never sends the value it validated.
-- A feature flag checked in the UI but not on the server.
-
-**Configured infrastructure that verifies nothing.** A test framework with no test files, a linter with everything disabled, a CI job that exits 0 on failure. Check what actually executed, not what is configured.
-
-## Correctness traps
-
-- Async races: state set after unmount, listeners registered twice, double-submit on payment or booking forms.
-- `useEffect` with a missing or over-broad dependency array — one causes stale reads, the other causes loops.
-- Error handling that catches and rethrows nothing useful, or catches a broader class than intended.
-- Off-by-one at boundaries: pagination, date ranges, batch windows.
-- Floating-point money. A decimal type or integer cents, always.
-- Timezone handling that works in your timezone only.
-
-## Dead weight
-
-- Dead code removed rather than commented out — version control already remembers it.
-- **Dependencies in the manifest that nothing imports.** Cheap check with real yield: for each dependency, grep for an import of it and flag any with zero hits. This catches abandoned migrations and half-finished features, not just bloat — a theme library left in the manifest can ship a whole set of dead tokens that are *worse* than the live ones, while reading as a completed feature from the outside.
-- A dependency that could be twenty lines of your own code. State why each one earns its place, especially anything with a `postinstall` script.
-- Duplicated logic that has already diverged. Two copies that differ are a bug; two copies that are identical are a bug waiting.
-- Feature flags for features that fully shipped or were fully abandoned.
-- Commented-out blocks, `TODO`s older than a quarter, and unreachable branches.
-
-## Decay signals
-
-Not blocking, but worth naming when you see them:
-
-- A function you cannot summarize in one sentence.
-- A file that has become a junk drawer — everything named `utils` eventually is.
-- Prop drilling more than three levels, or a component taking more than about seven props.
-- A name that no longer matches what the thing does. Renaming is the cheapest maintainability fix there is.
-- A comment that contradicts the code. One of them is wrong, and usually it is the comment — which makes it worse than no comment.
-- Inconsistent patterns for the same job: three ways to fetch data, two error-handling conventions.
-
-## Checklists and docs decay too
-
-- A checklist item unticked for two quarters is noise. Either do it or delete it — a permanent backlog item trains you to skim the list, which is how the important items get skipped.
-- A README describing a setup that no longer works is worse than no README, because it costs someone an hour before they stop believing it.
-- Tier long lists (blocking / important / nice-to-have). A tiered 90-item list gets used; a flat one gets skimmed.
-
-## Output
-
-Group by severity, most consequential first, with `file:line` and the specific fix. Separate **"this is wrong"** from **"this will hurt later"** — conflating them makes the real findings easy to dismiss. If nothing significant is found, say so and name what you reviewed.
+## Review output
+Group by severity, most consequential first, with `file:line` and the specific fix. Separate "this is wrong" from "this will hurt later", because conflating them makes the real findings easy to dismiss. State the scope read; if nothing significant turned up, say so and name what was reviewed.
