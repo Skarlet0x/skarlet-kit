@@ -137,7 +137,7 @@ Close with the exact next command, or the exact file and line to fix. If the use
 
 ## Reading the reference lists
 
-`references/pre-deployment.md` and `post-deployment.md` are the full itemized versions. Two conventions in them:
+`references/pre-deployment.md` here and `post-deploy-verify` → `references/post-deployment.md` are the full itemized versions. Two conventions in them:
 
 - **🔎 marks an item that exists because that exact failure was found in a real audit**, not because it sounds sensible. Those are the ones worth not skipping.
 - Phase tags `[internal]` / `[beta]` / `[public]` block at that phase and every phase after. Untagged items are judgement calls.

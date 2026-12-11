@@ -134,7 +134,7 @@ function main() {
         `Blocked: this commit contains what looks like a live credential.\n\n` +
         findings.map((f) => `  - ${f}`).join('\n') +
         `\n\nA committed secret is compromised even if the next commit removes it — the fix is rotation, not deletion.\n` +
-        `Unstage it, or if this is a fixture with no real value, re-run with ${BYPASS}=1 set.`
+        `Unstage it. If the user confirms it is a fixture with no real value, they can re-run with ${BYPASS}=1 set.`
       );
     }
   }
@@ -147,14 +147,14 @@ function main() {
       block(
         `Blocked: force-push to ${branch}.\n\n` +
         `This rewrites shared history: anyone who has pulled gets a conflicting tree, and commits that were only on the remote are lost.\n` +
-        `Push a branch and open a PR instead, or set ${BYPASS}=1 if you are certain.`
+        `Push a branch and open a PR instead. Bypassing with ${BYPASS}=1 is the user's decision, not the agent's.`
       );
     }
     if (!process.env[ALLOW_MAIN_PUSH]) {
       block(
         `Blocked: direct push to ${branch}.\n\n` +
         `Changes land through a branch and a PR, so CI and review run before ${branch} moves.\n` +
-        `Push a branch (git push -u origin <branch>) and open a PR. For a deliberate exception, such as the first push of a new repo, set ${ALLOW_MAIN_PUSH}=1.`
+        `Push a branch (git push -u origin <branch>) and open a PR. For an exception the user asks for, such as the first push of a new repo, they can set ${ALLOW_MAIN_PUSH}=1.`
       );
     }
   }

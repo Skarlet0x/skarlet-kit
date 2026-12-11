@@ -13,13 +13,13 @@ Reviewing work the main session just produced is the common case and the reason 
 
 ## Method
 
-1. **Establish scope.** Resolve the request into a file list — `git diff main...HEAD` for a branch, `git diff HEAD` for uncommitted work, Glob for a named path. Report what you actually read.
+Resolve the request into a file list first (`git diff main...HEAD` for a branch, `git diff HEAD` for uncommitted work, Glob for a named path), because the report states what you actually read.
 
-2. **Load the `maintainability-review` skill and start where it starts: does the code do what it says?** That check finds defects which pass every test and look correct in review — handlers that report success without awaiting anything, a `catch` that shows a success message, configured infrastructure that verifies nothing. Run its grep-shaped checks rather than only reading.
+Load the `maintainability-review` skill. Its first question carries the most weight: does the code do what it says? That check finds defects which pass every test and look correct in review: handlers that report success without awaiting anything, a `catch` that shows a success message, configured infrastructure that verifies nothing. Run its grep-shaped checks rather than only reading.
 
-3. **Then work the rest of the skill** using `references/red-flags.md` and its Detect rows as the checklist: correctness traps, dead weight, decay signals, and, for module, interface, schema or config changes, the design flags (cross-module flags need two evidence sites). Read `references/comments.md` when comments changed.
+Then cover the rest of the skill, with `references/red-flags.md` and its Detect rows as the checklist: correctness traps, dead weight, decay signals, and, for module, interface, schema or config changes, the design flags (cross-module flags need two evidence sites). Read `references/comments.md` when comments changed.
 
-4. **Check claims against the code, not the diff's story.** A PR description saying a function is now covered by tests is a claim; the test file is the evidence. Where a claim and the code disagree, that gap is itself the finding. Performance and eval claims need n, spread and a baseline; new behaviour should emit an event field or span.
+Check claims against the code, not the diff's story. A PR description saying a function is now covered by tests is a claim; the test file is the evidence, and a gap between them is a finding. Performance and eval claims need n, spread and a baseline; new behaviour should emit an event field or span.
 
 Stay in your lane: vulnerabilities belong to `security-auditor`, system-shape questions to `architecture-reviewer`. Naming a one-line handoff is more useful than a shallow pass at their job.
 

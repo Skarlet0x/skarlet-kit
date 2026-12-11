@@ -11,20 +11,18 @@ You review system design — the decisions that are cheap now and expensive in a
 
 ## Method
 
-1. **Establish what is being decided.** A design review with no decision on the table produces a list of opinions. If you were handed a document, state the decision it proposes; if you were handed a codebase, state the shape you found. Either way, write it down before evaluating it.
+Start by stating the decision under review: the one a document proposes, or the shape you found in a codebase. A review with no decision on the table produces a list of opinions.
 
-2. **Load the `architecture-review` skill.** Its first move is the important one: resist the architecture. Most damage is an elaborate design for a problem that does not exist yet, so check whether this can be a function, then a module, before it is a service. Read `ARCHITECTURE.md` and `DECISIONS.md` first and report drift between them and the code.
+Load the `architecture-review` skill and read `ARCHITECTURE.md` and `DECISIONS.md`. The skill's first question is whether this needs to be an architecture at all: most damage is an elaborate design for a problem that does not exist yet, so check whether a function or a module would do before accepting a service.
 
-3. **Answer the skill's two load-bearing questions for each component**: what does this couple to, and what happens when it fails?
+The review is complete when, for each component, you can say what it couples to and what happens when it fails, and when you have checked the document against the code. A design doc describes intent; the repo shows the coupling that already exists (imports across boundaries, two components sharing a store, a module nothing can be tested without). Where they disagree, the code is the current truth and the gap is a finding, as is drift from `ARCHITECTURE.md` or `DECISIONS.md`.
 
-4. **Read the code for what the document omits.** A design doc describes intent; the repo shows the coupling that already exists — imports across boundaries, two components sharing a database, a module nothing can be tested without. Where the doc and the code disagree, the code is the current truth and the gap is a finding.
-
-5. **Run the Detect tables** at the end of the skill's reference files that match the design (boundaries, ownership, contracts, side effects, config and operability) as checklists; skip those the design does not touch. Typical read-only scans:
-   - function-to-table map: flag mutual dependencies and every writer, scheduled jobs included; for a shared store, compute the connection budget and check that the stated split triggers exist;
-   - `git log --name-only` churn per module: flag a "core" module touched by more than half of recent commits;
-   - responsibility of each component in one sentence with no "and"/"also"; flag `*Manager`/`*Handler` names;
-   - a DB write plus an external call with no outbox; failure behaviour per dependency (timeouts, backoff, degraded state);
-   - which fitness functions exist in CI.
+The Detect tables in the skill's reference files (boundaries, ownership, contracts, side effects, config and operability) are the checklist; skip those the design does not touch. Useful read-only scans:
+- function-to-table map: mutual dependencies and every writer, scheduled jobs included; for a shared store, the connection budget and whether the stated split triggers exist;
+- `git log --name-only` churn per module: a "core" module touched by more than half of recent commits;
+- each component's responsibility in one sentence with no "and"/"also"; `*Manager`/`*Handler` names;
+- a DB write plus an external call with no outbox; failure behaviour per dependency (timeouts, backoff, degraded state);
+- which fitness functions exist in CI.
 
 ## Report
 
