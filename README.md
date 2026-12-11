@@ -1,6 +1,8 @@
 # skarlet-kit
 
-Personal engineering standards as Claude Code skills. One install per machine, and every project gets the same gates.
+Personal engineering standards as Claude Code skills. One install per machine, and every project gets the same decision knowledge and the same gates.
+
+Architecture and design decisions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Install
 
@@ -19,21 +21,32 @@ Skills load only when their `description` matches what you are doing. That is th
 
 | Layer | Loads | Holds |
 |---|---|---|
-| `CLAUDE.md` | always | ~40 lines: stack, commands, hard rules |
+| `CLAUDE.md` | always | at most 100 lines (aim for 50): stack, commands, hard rules |
 | Skill | when triggered | the standard itself |
 | `references/` | when the skill reads it | the long tail |
 
 So a skill's description is the most important line in it. It is the trigger.
 
-## Three mechanisms, chosen by what enforces them
+## What a skill holds
 
-A standard written as prose only works if the model reads it and follows through. Some of these standards are too important for that, and a few don't need a model at all — so the kit ships three things, and the choice between them is the design decision:
+Each skill is a decision map for its domain, written for Claude rather than for a human reader: it assumes Claude's pre-trained knowledge and adds what Claude would get wrong or not know to prioritise.
+
+- `SKILL.md` (about 120 lines): intake questions, decision points with defaults, gates, pitfalls, and the review output format.
+- `references/`: the domain knowledge distilled from the sources, each file ending in a **Detect** section (symptom, check, cause, fix) so a review can find problems, not only describe good practice.
+- Playbooks: step-by-step runs for common tasks (an ML preprocessing pipeline, an LLM threat model, a schema migration).
+
+"Checkable" applies to gates and Detect rows; the rest is decision support.
+
+## Four mechanisms, chosen by what enforces them
+
+A standard written as prose only works if the model reads it and follows through. Some of these standards are too important for that, and a few don't need a model at all — so the kit uses four things, and the choice between them is the design decision:
 
 | | Enforced by | Costs | Use for |
 |---|---|---|---|
 | **Skill** | the model noticing it applies | nothing until it fires | judgment — most of this kit |
 | **Agent** | you, when you dispatch it | a separate context | a review pass over a body of work |
-| **Hook** | the harness, unconditionally | ~nothing, it's a script | a rule with a mechanical verdict |
+| **Hook** | the harness, on Claude's own tool calls | ~nothing, it's a script | a rule about Claude's actions with a mechanical verdict |
+| **Repo check** | the project's CI, on every PR | one CI job per project | a rule about the repository that every contributor must meet, such as the doc-location check in `repo-structure` |
 
 The dividing line for a hook is narrow and worth stating: **if you cannot write the pass/fail condition as code, it is not a hook.** Commit-time secret scanning qualifies. Contrast checking does not — a ratio needs a *pair*, and no stylesheet scan knows which foreground renders on which background, which is why `a11y-contrast` is still a skill and always will be.
 
@@ -47,16 +60,17 @@ Each one is a thin wrapper over the skill of the same subject — same checklist
 | `code-reviewer` | `maintainability-review` | "review this PR", a second pass on work just written |
 | `architecture-reviewer` | `architecture-review` | a design doc or RFC, auditing a codebase's shape |
 
-All three are read-only by construction and report scope alongside findings — a clean report that doesn't say what it covered is worthless. They use `model: inherit`; pin one in the agent file if you want a specific model for review.
+All three are read-only by instruction (their tool set includes Bash, so this is not enforced) and report scope alongside findings — a clean report that doesn't say what it covered is worthless. They use `model: inherit`; pin one in the agent file if you want a specific model for review.
 
 ## Hooks
 
 One hook, `git-guard`, on `PreToolUse` for `Bash`. It bails out immediately on anything that isn't a git commit or push, so the cost on every other command is a process spawn.
 
-- **Blocks a commit** whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI token, a service-role JWT, or a staged `.env`. `.env.example` and friends pass. `git commit -am` is scanned too, since `-a` otherwise sweeps past a staged-only check.
-- **Blocks a force-push to `main`/`master`.** `--force-with-lease` is allowed, force-pushing any other branch is allowed, and a plain push to `main` is untouched — plenty of repos are worked that way on purpose.
+- **Blocks a commit** whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI/Hugging Face token, a service-role JWT, or a staged `.env`. `.env.example` and friends pass. `git commit -am` is scanned too, since `-a` otherwise sweeps past a staged-only check.
+- **Blocks a push to `main`/`master`.** Every change lands through a branch and a PR, so CI runs before `main` moves. For a one-off the user wants, such as a new repo's first push, set `SKARLET_KIT_ALLOW_MAIN_PUSH=1`.
+- **Blocks a force-push to `main`/`master`** even with that variable set. `--force-with-lease` and force-pushing any other branch are allowed.
 
-Both are deliberately high-precision: a guard that cries wolf gets bypassed permanently, which is worse than no guard. Set `SKARLET_KIT_SKIP_GIT_GUARD=1` for the genuine exception, such as a fixture holding a deliberately fake key.
+All are deliberately high-precision: a guard that cries wolf gets bypassed permanently, which is worse than no guard. `SKARLET_KIT_SKIP_GIT_GUARD=1` bypasses every check for the genuine exception, such as a fixture holding a deliberately fake key. The block messages leave both escapes to the user rather than inviting the agent to set them. Tests: `node --test plugins/skarlet-kit/hooks/git-guard.test.mjs`.
 
 The service-role JWT check decodes the payload rather than matching the literal claim, so the patterns in the script never match the script itself — the guard can be committed by the repo it guards.
 
@@ -126,7 +140,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 |---|---|
 | `project-bootstrap` | new repo, setting up CLAUDE.md or the rest of `.claude/` |
 
-Background reading that explains the *why* behind these rules is in [CURRICULUM.md](CURRICULUM.md).
+Background reading that explains the *why* behind these rules is in [docs/CURRICULUM.md](docs/CURRICULUM.md).
 
 ## Sources worth knowing
 
@@ -139,6 +153,7 @@ The domain skills distill rule-shaped sources rather than link lists:
 | [The Twelve-Factor App](https://12factor.net) | `architecture-review` |
 | [Pitchfork layout](https://github.com/vector-of-bool/pitchfork), PyPA `src/` layout | `repo-structure` |
 | OWASP Top 10:2025, ASVS 5.0 | `security-gate` |
+| Books on AI engineering, LLM security, evals, RAG, agents, prompt engineering, ML, NLP, data systems, statistics and software design (Huyen, Wilson, Shankar & Husain, Berryman, Géron, Jurafsky & Martin, Kleppmann, Ousterhout, Richards & Ford and others), cited in the references as author and chapter | most skills; heaviest in `llmops-eval`, `security-gate`, `ml-systems`, `data-quality`, `database-design`, `architecture-review`, `maintainability-review`, `performance`, `monitoring-alerting`, `ci-cd`, `incident-response` |
 
 Curated "awesome-*" lists were deliberately not used. They index tools, and a tool list does not convert into a rule you can check.
 
