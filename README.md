@@ -144,20 +144,9 @@ The service-role JWT check decodes the payload rather than matching the literal 
 |---|---|
 | `project-bootstrap` | new repo, setting up CLAUDE.md or the rest of `.claude/` |
 
-Background reading that explains the *why* behind these rules is in [docs/CURRICULUM.md](docs/CURRICULUM.md).
+## Sources
 
-## Sources worth knowing
-
-The domain skills distill rule-shaped sources rather than link lists:
-
-| Source | Feeds |
-|---|---|
-| [Google, Rules of ML](https://developers.google.com/machine-learning/guides/rules-of-ml) + [ML Test Score](https://research.google/pubs/the-ml-test-score-a-rubric-for-ml-production-readiness-and-technical-debt-reduction/) | `ml-systems` |
-| [C++ Core Guidelines](https://github.com/isocpp/CppCoreGuidelines) | `native-code-standards` |
-| [The Twelve-Factor App](https://12factor.net) | `architecture-review` |
-| [Pitchfork layout](https://github.com/vector-of-bool/pitchfork), PyPA `src/` layout | `repo-structure` |
-| OWASP Top 10:2025, ASVS 5.0 | `security-gate` |
-| Books on AI engineering, LLM security, evals, RAG, agents, prompt engineering, ML, NLP, data systems, statistics and software design (Huyen, Wilson, Shankar & Husain, Berryman, Géron, Jurafsky & Martin, Kleppmann, Ousterhout, Richards & Ford and others), cited in the references as author and chapter | most skills; heaviest in `llmops-eval`, `security-gate`, `ml-systems`, `data-quality`, `database-design`, `architecture-review`, `maintainability-review`, `performance`, `monitoring-alerting`, `ci-cd`, `incident-response` |
+The skills draw on 30 books read for the kit, on LLMs, agents, evals, ML, statistics, NLP, data systems, architecture, code design and observability, plus the standards and research they cite. [docs/SOURCES.md](docs/SOURCES.md) lists each one with its citation key and the skills that use it.
 
 Curated "awesome-*" lists were deliberately not used. They index tools, and a tool list does not convert into a rule you can check.
 
