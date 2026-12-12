@@ -1,6 +1,6 @@
 {
   "name": "skarlet-kit",
-  "description": "Engineering standards as enforceable gates: ship checklists, security review, TDD discipline, maintainability audits, and personal design preferences. Ships skills for judgment, review agents for a pass over a branch, and a git hook for the rules a script can decide.",
+  "description": "Engineering standards as decision maps and enforceable gates: LLM, ML, data, backend, security, ops and UI knowledge for implementation decisions, ship checklists, and maintainability audits. Ships skills for judgment, review agents for a pass over a branch, a prompt hook that names matching skills, and a git hook for the rules a script can decide.",
   "author": {
     "name": "Skarlet0x"
   },

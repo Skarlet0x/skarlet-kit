@@ -70,7 +70,7 @@ Degrade rather than reject. Attackers give up on slow targets; real users barely
 | More suspicious | ~10s delay |
 | Confirmed | `429` with `Retry-After`, then block |
 
-Always return `429` with `Retry-After` rather than a bare error — legitimate clients back off correctly, and a silent failure is indistinguishable from a bug.
+Return `429` with `Retry-After` rather than a bare error, because legitimate clients back off correctly, and a silent failure is indistinguishable from a bug.
 
 ## 7. Push it to the edge
 

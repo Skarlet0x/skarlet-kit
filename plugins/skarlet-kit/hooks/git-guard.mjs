@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Blocks two git operations that a checklist has repeatedly failed to catch:
-// committing a credential, and force-pushing a protected branch.
+// Blocks git operations a checklist has repeatedly failed to catch:
+// committing a credential, and pushing straight to a protected branch.
 // Every pattern here is written so that this file does not match itself.
 
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const BYPASS = 'SKARLET_KIT_SKIP_GIT_GUARD';
+const ALLOW_MAIN_PUSH = 'SKARLET_KIT_ALLOW_MAIN_PUSH';
 const PROTECTED = /^(main|master)$/;
 
 const SECRET_PATTERNS = [
@@ -18,6 +19,7 @@ const SECRET_PATTERNS = [
   ['Google API key', /AIza[0-9A-Za-z_-]{35}/],
   ['Anthropic API key', /sk-ant-[0-9A-Za-z_-]{20,}/],
   ['OpenAI project key', /sk-proj-[0-9A-Za-z_-]{20,}/],
+  ['Hugging Face token', /\bhf_[A-Za-z0-9]{30,40}\b/],
 ];
 
 const ENV_FILE = /(^|\/)\.env(\.[A-Za-z0-9_-]+)?$/;
@@ -67,19 +69,33 @@ function scanCommit(command, cwd) {
   return findings.length ? findings : null;
 }
 
-function scanPush(command, cwd) {
-  const forced = /(?:^|\s)(?:--force(?!-with-lease)|-f)(?=\s|$)/.test(command);
-  if (!forced) return null;
+function currentBranch(cwd) {
+  try {
+    return git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).trim();
+  } catch {
+    return '';
+  }
+}
 
+// Returns the protected branch a push would update, or null.
+function protectedPushTarget(command, cwd) {
   const args = command.slice(command.search(/\bpush\b/) + 4).split(/[|;&]/)[0];
   const words = args.split(/\s+/).filter((w) => w && !w.startsWith('-'));
-  if (words.some((w) => PROTECTED.test(w.replace(/^.*:/, '')))) return 'main';
+  const refspecs = words.slice(1);
 
-  if (words.length <= 1) {
-    try {
-      const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).trim();
-      if (PROTECTED.test(branch)) return branch;
-    } catch {}
+  if (refspecs.length === 0) {
+    // Reason: `--tags`/`--delete` with no refspec never updates the checked-out branch.
+    if (/(?:^|\s)(?:--tags|--delete|-d)(?=\s|$)/.test(args)) return null;
+    const branch = currentBranch(cwd);
+    return PROTECTED.test(branch) ? branch : null;
+  }
+
+  for (const spec of refspecs) {
+    let target = spec.replace(/^\+/, '');
+    if (target.includes(':')) target = target.split(':').pop();
+    target = target.replace(/^refs\/heads\//, '');
+    if (target === 'HEAD') target = currentBranch(cwd);
+    if (PROTECTED.test(target)) return target;
   }
   return null;
 }
@@ -118,18 +134,27 @@ function main() {
         `Blocked: this commit contains what looks like a live credential.\n\n` +
         findings.map((f) => `  - ${f}`).join('\n') +
         `\n\nA committed secret is compromised even if the next commit removes it — the fix is rotation, not deletion.\n` +
-        `Unstage it, or if this is a fixture with no real value, re-run with ${BYPASS}=1 set.`
+        `Unstage it. If the user confirms it is a fixture with no real value, they can re-run with ${BYPASS}=1 set.`
       );
     }
   }
 
   if (/\bgit\s+(?:-\S+\s+)*push\b/.test(command)) {
-    const branch = scanPush(command, cwd);
-    if (branch) {
+    const branch = protectedPushTarget(command, cwd);
+    if (!branch) return;
+    const forced = /(?:^|\s)(?:--force(?!-with-lease)|-f)(?=\s|$)/.test(command);
+    if (forced) {
       block(
         `Blocked: force-push to ${branch}.\n\n` +
-        `This rewrites shared history — anyone who has pulled gets a conflicting tree, and commits that were only on the remote are gone.\n` +
-        `Use --force-with-lease if you must, push to a branch and open a PR, or set ${BYPASS}=1 if you are certain.`
+        `This rewrites shared history: anyone who has pulled gets a conflicting tree, and commits that were only on the remote are lost.\n` +
+        `Push a branch and open a PR instead. Bypassing with ${BYPASS}=1 is the user's decision, not the agent's.`
+      );
+    }
+    if (!process.env[ALLOW_MAIN_PUSH]) {
+      block(
+        `Blocked: direct push to ${branch}.\n\n` +
+        `Changes land through a branch and a PR, so CI and review run before ${branch} moves.\n` +
+        `Push a branch (git push -u origin <branch>) and open a PR. For an exception the user asks for, such as the first push of a new repo, they can set ${ALLOW_MAIN_PUSH}=1.`
       );
     }
   }

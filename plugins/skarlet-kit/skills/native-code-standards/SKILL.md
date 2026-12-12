@@ -40,7 +40,7 @@ This is where C++ bugs become security bugs:
 
 ## Build and verification
 
-Non-negotiable, because they find what review cannot:
+On for every build, because they find what review cannot:
 
 ```bash
 -Wall -Wextra -Wpedantic -Werror

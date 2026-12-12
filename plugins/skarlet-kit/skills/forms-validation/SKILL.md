@@ -9,7 +9,7 @@ Forms are where correctness, accessibility and trust meet, and where the most em
 
 ## First: does the submit handler actually submit?
 
-**The highest-yield check here, and it has caught a real production bug.** A form told users their request was confirmed and a notification sent, while making zero network requests and discarding the submission entirely. It passed review. It passed tests. Nobody noticed because the UI said success.
+This is the highest-yield check here, and it has caught a real production bug. A form told users their request was confirmed and a notification sent, while making zero network requests and discarding the submission entirely. It passed review. It passed tests. Nobody noticed because the UI said success.
 
 ```bash
 grep -rn "toast.success\|setSubmitted(true)\|setConfirmed(true)" src/ -B12 -A6 | grep -L "await\|fetch\|mutate\|rpc"
@@ -23,22 +23,23 @@ Same family, all worth checking:
 - An optimistic success with no rollback when the write fails.
 - A success state set before the promise resolves.
 
-**Rule: the success state is set from the resolved response, never from having called the function.**
+Rule: set the success state from the resolved response, because having called the function proves nothing.
 
 ## Validate in one place, twice
 
 One schema, used on both sides. Define it once (zod or equivalent), infer the type from it, and run it in the client for feedback and on the server for safety.
 
-- **Client validation is UX. Server validation is security.** Never only the client — the client is attacker-controlled.
-- Never only the server either, unless you enjoy round trips for a missing `@`.
+- Client validation is UX; server validation is security. Client-only validation is bypassable because the client is attacker-controlled, and server-only costs a round trip for a missing `@`.
 - Parse at the boundary into a typed value, then trust the type inward. Scattered `if (!x)` checks downstream mean the boundary is not doing its job.
-- Validate the *shape you store*, not the shape you display. Trim, normalize case, strip formatting before validating.
+- Validate the *shape you store*, not the shape you display. Trim and strip formatting before validating.
+- Store the value as typed, after NFC. Lowercasing, accent stripping and emoji mapping produce a derived comparison key kept separately, never the stored value; names are not lowercased. See `i18n` → `references/text-handling.md`.
+- Parse decimals by locale ("1,5" is 1.5 in de/fr), since a regex guess misreads other locales.
 
 ## When to validate
 
-- **Validate on blur, not on every keystroke.** Errors appearing while someone is still typing their email is hostile.
+- Validate on blur rather than on every keystroke. Errors appearing while someone is still typing their email is hostile.
 - Once a field has errored, revalidate as they type so the error clears the moment it is fixed.
-- Validate everything on submit, and **move focus to the first invalid field** — a user should never have to hunt for what is wrong, especially on a long form.
+- Validate everything on submit, and move focus to the first invalid field — a user should never have to hunt for what is wrong, especially on a long form.
 - Async validation (is this email taken?) is debounced, shows a pending state, and never blocks submit on a pending check.
 
 ## Error messages
@@ -48,13 +49,13 @@ One schema, used on both sides. Define it once (zod or equivalent), infer the ty
 - Never blame the user, and never expose internals — no stack traces, no SQL, no field names from the database.
 - Server errors that map to a field go on that field; only genuinely global errors go at form level.
 
-## Accessibility — non-negotiable
+## Accessibility
 
 Forms are the single most common source of accessibility failures, and the fixes are cheap:
 
-- **Every input has a real `<label>`** associated by `htmlFor`/`id`. A placeholder is not a label — it vanishes on focus and is invisible to some screen readers.
-- Errors are **announced**, not just colored red: `aria-invalid` on the field, `aria-describedby` pointing at the message, and `role="alert"` on the message container.
-- **Fix this in the shared error component.** An error component used in dozens of places without `role="alert"` and a stable `id` is dozens of inaccessible forms — repairing the component repairs every one. This is the highest-leverage accessibility fix available in a typical codebase.
+- Every input has a real `<label>` associated by `htmlFor`/`id`. A placeholder is not a label — it vanishes on focus and is invisible to some screen readers.
+- Errors are announced, not just colored red: `aria-invalid` on the field, `aria-describedby` pointing at the message, and `role="alert"` on the message container.
+- Fix this in the shared error component. An error component used in dozens of places without `role="alert"` and a stable `id` is dozens of inaccessible forms — repairing the component repairs every one. This is the highest-leverage accessibility fix available in a typical codebase.
 - Required fields marked in text or via `aria-required`, not by color or an asterisk alone.
 - Correct `type`, `inputmode` and `autocomplete` — this is accessibility *and* it summons the right mobile keyboard.
 - Fieldsets with legends for radio and checkbox groups.
@@ -62,10 +63,10 @@ Forms are the single most common source of accessibility failures, and the fixes
 
 ## Submission
 
-- **Disable the submit button while in flight, and guard at the handler too** — the button can be re-enabled by a re-render mid-request.
+- Disable the submit button while in flight, and guard at the handler too: the button can be re-enabled by a re-render mid-request.
 - Show progress on anything slow. A frozen modal reads as a crash.
 - Idempotency on anything that creates a record or charges money, so a retry cannot double it.
-- On failure, **keep the user's input.** Clearing a form after a failed submit is the fastest way to lose a customer.
+- On failure, keep the user's input. Clearing a form after a failed submit is the fastest way to lose a customer.
 - On success: confirm clearly, then either clear or navigate — never leave it ambiguous whether it went through.
 - Long or multi-step forms save a draft, so a refresh is not catastrophic.
 

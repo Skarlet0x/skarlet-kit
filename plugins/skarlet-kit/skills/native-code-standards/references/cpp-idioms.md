@@ -90,10 +90,10 @@ Header hygiene is simultaneously readability and build speed (see `build-perform
 
 ## Comments and documentation
 
-- Comment **why**, not what. A comment restating the code rots the moment the code changes.
-- Document preconditions, ownership and lifetime on interfaces — those cannot be read off the signature.
+- Comment policy (what to comment, `Prefix: claim` format, when to update or delete) is in `maintainability-review` → `references/comments.md`.
+- C++ formats: Doxygen (`///` or `/** */`) on public headers, stating preconditions, ownership, lifetime, thread-safety, units and error behaviour, which cannot be read off the signature.
+- For implementation comments, rename instead of commenting and explain why, not what; interface docs do say what the function does.
 - `assert` for internal invariants; validate genuine input at the boundary and return an error.
-- Delete commented-out code.
 
 ## Formatting and tooling
 

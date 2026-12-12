@@ -33,9 +33,10 @@ Reach for the simplest that fits, in this order:
 
 - **Raise specific exceptions**, defined in your own module, with a base class per package so callers can catch broadly if they want.
 - Catch narrowly and near the thing that failed. `except Exception` at a boundary to log and re-raise is fine; anywhere else it hides bugs.
-- **Never use exceptions for control flow** across module boundaries.
+- Do not use exceptions for control flow across module boundaries, because callers then depend on which exception happens to escape.
 - Add context when re-raising: `raise ParseError(f"rule {n}") from exc`. The `from` preserves the chain — dropping it discards the actual cause.
-- Exception messages say what failed *and the value that caused it*. `"invalid width"` is half a message; `f"invalid width {w!r}, expected > 0"` is a whole one.
+- Exception messages say what failed *and the value that caused it*. `"invalid width"` is half a message; `f"invalid width {w!r}, expected > 0"` is a whole one. Qualification: omit or mask the value when it may be a secret, credential or personal data, since messages reach logs and traces.
+- Every error-handling branch is executed by a test or deleted; an untested handler is unverified code that only runs during an incident.
 - **EAFP over LBYL**: try the operation and handle the failure, rather than checking preconditions that can change between check and use.
 
 ## Comprehensions and iteration
@@ -92,10 +93,9 @@ def busy_cursor(widget):
 ## Formatting and comments
 
 - **Ruff** for lint and format, version-pinned so CI and local agree. Never argue about formatting.
-- Comments explain **why**. What the code does should be visible from the code; if it is not, rename something.
-- A comment that contradicts the code is worse than none — one of them is wrong, and it is usually the comment.
-- Docstrings on public functions: what it does, what it raises, what the non-obvious parameters mean. Skip the ones that restate the signature.
-- Delete commented-out code. Version control remembers it.
+- Comment policy (what to comment, `Prefix: claim` format, when to update or delete) is in `maintainability-review` → `references/comments.md`.
+- Python formats: docstrings follow the project's existing style (Google or NumPy); public functions document parameters with units and bounds, what `None` means, what is raised, and side effects. Do not restate the signature.
+- For implementation comments, rename instead of commenting; interface docstrings do say what the function does, because callers cannot see the body.
 
 ## Over-engineering, the dominant failure
 

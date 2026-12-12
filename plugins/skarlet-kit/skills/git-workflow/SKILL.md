@@ -45,7 +45,7 @@ The diff already shows what changed. It cannot show what you tried, what you rej
 
 For continuously deployed apps: **short-lived branches off `main`, merged within a day or two.**
 
-- `main` is always deployable.
+- `main` is always deployable and moves only through a merged PR; nobody pushes to it directly, solo repos included, so CI runs before `main` changes. The `git-guard` hook blocks direct pushes; the user can allow a one-off (such as a new repo's first push) with `SKARLET_KIT_ALLOW_MAIN_PUSH=1`.
 - Branch per change, named for the change: `fix/inbox-truncation`, not `petra-2`.
 - A branch older than a few days is a merge conflict accruing interest. Merge `main` into it daily, or rebase onto it, so the conflict stays small.
 - Feature flags let you merge unfinished work safely — that is what they are for, and it is why long-lived branches are unnecessary.
@@ -91,20 +91,9 @@ Usually no, and this is where teams add ceremony that costs more than it returns
 
 ## Undoing things
 
-Know these before you need them, under pressure:
-
-| Situation | Command |
-|---|---|
-| Amend the last commit (not pushed) | `git commit --amend` |
-| Undo the last commit, keep changes | `git reset --soft HEAD~1` |
-| Undo a commit already pushed | `git revert <sha>` — adds a commit, never rewrites shared history |
-| Discard local changes to a file | `git restore <file>` |
-| Recover a deleted branch or lost commit | `git reflog`, then `git checkout <sha>` |
-| Stash work to switch context | `git stash push -m "..."` |
-
-**`git reflog` is the safety net** — almost nothing committed is truly lost for about 90 days, including after a bad reset or a deleted branch. Before any destructive operation, note the current SHA.
-
-**`git reset --hard` and `git clean -fd` destroy uncommitted work with no recovery.** Look at `git status` before running either.
+- Undo a pushed commit with `git revert`, which adds a commit; reset and amend only what has not been pushed.
+- **`git reflog` is the safety net** — almost nothing committed is truly lost for about 90 days, including after a bad reset or a deleted branch. Before any destructive operation, note the current SHA.
+- **`git reset --hard` and `git clean -fd` destroy uncommitted work with no recovery.** Look at `git status` before running either.
 
 ## Pull requests
 
