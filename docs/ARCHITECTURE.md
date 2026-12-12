@@ -63,5 +63,5 @@ Dependency direction: agents depend on skills; skills reference each other by na
 ## Related documents
 
 - [DECISIONS.md](DECISIONS.md): why the kit is shaped this way.
-- [CURRICULUM.md](CURRICULUM.md): background reading behind the rules.
+- [SOURCES.md](SOURCES.md): the books, standards and research the skills cite.
 - [README.md](../README.md): install, the skill list, the contrast script.
