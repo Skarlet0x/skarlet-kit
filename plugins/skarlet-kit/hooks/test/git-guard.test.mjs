@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'git-guard.mjs');
+const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'git-guard.mjs');
 
 function repo(branch) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-guard-'));

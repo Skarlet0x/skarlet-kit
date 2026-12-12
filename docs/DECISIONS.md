@@ -12,6 +12,8 @@
 | D8 | 2026-12-11 | Accepted | Skill content | Rules are stack-neutral; platforms appear only as examples | |
 | D9 | 2026-12-11 | Accepted | Design | The achromatic palette applies to Skarlet Forge items only | |
 | D10 | 2026-12-11 | Accepted | Prompt style | Instruction text follows current-model prompting guidance | |
+| D11 | 2026-12-02 | Accepted | Triggering | A prompt hook names matching skills | |
+| D12 | 2026-12-02 | Accepted | Release | Version by commit: no `version` field in the manifests | |
 
 ## D1. Skills instead of a long CLAUDE.md
 
@@ -75,3 +77,15 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
 - **Context:** instruction text tuned for older models (emphasis, mandatory steps, review rituals) makes current models over-apply rules.
 - **Outcome:** skills, agents and hook messages state the goal, the reason and the completion criteria at normal volume. Step order appears only where order matters; one completion check replaces repeated verification; a hook's bypass is offered to the user, not the agent. Audit with `/claude-api prompt-audit` when models change.
 - **Source:** "Unhobbling agent harnesses", claude.dev, 8 December 2026.
+
+## D11. Skill router hook
+
+- **Context:** a skill's description alone often does not make the model load it; it answers from memory instead.
+- **Outcome:** `skill-router` on `UserPromptSubmit` matches the prompt against one keyword pattern per skill and adds a reminder naming up to four matches. It is silent when nothing matches and never blocks. A test fails when a skill has no route, so new skills cannot be forgotten.
+- **Consequences:** routes are a second trigger surface to maintain beside the descriptions.
+
+## D12. Version by commit
+
+- **Context:** the fixed `version` 0.2.0 kept installed copies frozen, since the plugin manager only updates when the version changes.
+- **Outcome:** neither manifest carries a `version`; every merged commit counts as an update.
+- **Rejected:** bumping the version on each release, which is easy to forget and leaves users on stale copies.

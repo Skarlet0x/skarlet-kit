@@ -1,6 +1,6 @@
 ---
 name: ci-cd
-description: CI/CD and release design: designing, choosing, brainstorming or reviewing pipelines, GitHub Actions, branch protection and rulesets, rollout strategies (rolling, blue-green, canary, progressive delivery, ring, shadow, A/B), feature flags and kill switches, zero-downtime migrations (expand/contract, backfills), staged mobile releases, forced updates, desktop auto-update and signing, rollback, hotfixes, flaky tests, slow or noisy CI, CI secrets and supply chain.
+description: CI/CD and release design: designing, choosing, brainstorming or reviewing pipelines, GitHub Actions, branch protection and rulesets, rollout strategies (rolling, blue-green, canary, progressive delivery, ring, shadow, A/B), feature flags and kill switches, zero-downtime migrations (expand/contract, backfills), staged mobile releases, forced updates, desktop auto-update and signing, rollback, hotfixes, flaky tests, slow or noisy CI, CI secrets and supply chain, an agent that fixes failed CI automatically, or a pull request that shows no checks.
 ---
 
 # CI/CD
@@ -39,7 +39,9 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 - **Formatting is a transformation, not a gate.** Formatting and prose lint auto-fix and never fail CI; bug-catching lint, typecheck, tests and build block. The test for any check: would you revert a merged commit because of it? If not, it must not block.
 - **PR pipeline under 10 minutes**, with superseded runs cancelled (never deploys), caches keyed on the lockfile hash, independent jobs in parallel, and expensive matrices tiered to merge or nightly, because past 10 minutes people batch changes and lose the feedback loop.
 - **One aggregate required check.** Path-filtered or skipped jobs must not leave a required check pending or pass vacuously, and each test stage prints its executed count and fails on zero, since green with no tests run is the commonest false pass.
-- **Short-lived branches off `main`; `main` is always deployable; changes land through a PR, never a direct push** (the `git-guard` hook blocks plain pushes to `main`; server-side protection is the authoritative gate). Squash-merge, delete on merge. Use rulesets, not classic protection; on a solo repo skip self-approval but keep the status check.
+- **Short-lived branches off `main`; `main` is always deployable; changes land through a PR, never a direct push** (the `git-guard` hook blocks plain pushes to `main`; server-side protection is the authoritative gate). Squash-merge, delete on merge. Use rulesets, not classic protection; on a solo repo skip self-approval but keep the status check. Adding a required review brings other people into the owner's workflow, so ask the owner first.
+- **A check that never ran is not green.** "No checks reported" means nobody tested the PR, and with required checks it can never merge. Confirm the trigger fires on a test PR and attaches to the PR, not only the commit; know the bot-token rules (`references/ci-pipelines.md` → Checks that never run).
+- **Agents that fix failed CI** run only on same-repository PR branches (never forks or `main`), with capped attempts; the agent only edits, the workflow re-runs every gate and pushes, and a person merges. Root cause, not symptom: silencing a check is not a fix (`references/ci-pipelines.md` → Automated CI fixes).
 - **Build once, promote the artifact** by digest; configuration comes from the environment; staging matches production in engine, runtime and migration path, is not indexable, and shares no database or secrets with production. Production deploys sit behind approval or an environment protection rule.
 - **Migrations are an explicit pipeline step**, backward compatible with the running version (both versions are live during a rolling deploy), and never in the same release as a breaking shape change: expand first, contract later and only after the oldest-client window.
 - **Rollback is one command that you have run**, with the artifact retained and the data it does not cover named. The pipeline surfaces the deployed version so `post-deploy-verify` can confirm the new build is serving.
@@ -61,6 +63,7 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 7. Backfill as one giant UPDATE, or DDL without a lock timeout.
 8. Mutable action tags, privileged workflows running untrusted code, long-lived cloud keys.
 9. Tested artifact differs from the shipped artifact (rebuilt per environment).
+10. A PR with no checks read as quiet rather than untested; automation pushing with `GITHUB_TOKEN` and expecting CI to run.
 
 ## Review output
 For an existing pipeline, report wall-clock time, which checks block a merge, which blocking checks could never prevent an outage, what could reach production uncaught, and the last rehearsed rollback. Name the references applied.

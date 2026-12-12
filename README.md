@@ -45,7 +45,7 @@ A standard written as prose only works if the model reads it and follows through
 |---|---|---|---|
 | **Skill** | the model noticing it applies | nothing until it fires | judgment — most of this kit |
 | **Agent** | you, when you dispatch it | a separate context | a review pass over a body of work |
-| **Hook** | the harness, on Claude's own tool calls | ~nothing, it's a script | a rule about Claude's actions with a mechanical verdict |
+| **Hook** | the harness, on prompts and Claude's tool calls | ~nothing, it's a script | a rule about Claude's actions with a mechanical verdict, or a nudge to load a matching skill |
 | **Repo check** | the project's CI, on every PR | one CI job per project | a rule about the repository that every contributor must meet, such as the doc-location check in `repo-structure` |
 
 The dividing line for a hook is narrow and worth stating: **if you cannot write the pass/fail condition as code, it is not a hook.** Commit-time secret scanning qualifies. Contrast checking does not — a ratio needs a *pair*, and no stylesheet scan knows which foreground renders on which background, which is why `a11y-contrast` is still a skill and always will be.
@@ -64,13 +64,17 @@ All three are read-only by instruction (their tool set includes Bash, so this is
 
 ## Hooks
 
-One hook, `git-guard`, on `PreToolUse` for `Bash`. It bails out immediately on anything that isn't a git commit or push, so the cost on every other command is a process spawn.
+Two hooks.
+
+`skill-router`, on `UserPromptSubmit`, closes the gap between *installed* and *used*. A skill's description alone often doesn't make the model load it: it answers from memory instead. The router matches the prompt against one keyword pattern per skill and adds a short reminder naming up to four matching skills, telling the model to load the ones that apply before it plans. It says nothing when nothing matches, and never blocks a prompt. A test fails if a skill has no route, so a new skill can't be forgotten.
+
+`git-guard`, on `PreToolUse` for `Bash`. It bails out immediately on anything that isn't a git commit or push, so the cost on every other command is a process spawn.
 
 - **Blocks a commit** whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI/Hugging Face token, a service-role JWT, or a staged `.env`. `.env.example` and friends pass. `git commit -am` is scanned too, since `-a` otherwise sweeps past a staged-only check.
 - **Blocks a push to `main`/`master`.** Every change lands through a branch and a PR, so CI runs before `main` moves. For a one-off the user wants, such as a new repo's first push, set `SKARLET_KIT_ALLOW_MAIN_PUSH=1`.
 - **Blocks a force-push to `main`/`master`** even with that variable set. `--force-with-lease` and force-pushing any other branch are allowed.
 
-All are deliberately high-precision: a guard that cries wolf gets bypassed permanently, which is worse than no guard. `SKARLET_KIT_SKIP_GIT_GUARD=1` bypasses every check for the genuine exception, such as a fixture holding a deliberately fake key. The block messages leave both escapes to the user rather than inviting the agent to set them. Tests: `node --test plugins/skarlet-kit/hooks/git-guard.test.mjs`.
+All are deliberately high-precision: a guard that cries wolf gets bypassed permanently, which is worse than no guard. `SKARLET_KIT_SKIP_GIT_GUARD=1` bypasses every check for the genuine exception, such as a fixture holding a deliberately fake key. The block messages leave both escapes to the user rather than inviting the agent to set them. Tests for both hooks: `node --test plugins/skarlet-kit/hooks/test/git-guard.test.mjs plugins/skarlet-kit/hooks/test/skill-router.test.mjs` (name the files; passing the directory fails on Windows).
 
 The service-role JWT check decodes the payload rather than matching the literal claim, so the patterns in the script never match the script itself — the guard can be committed by the repo it guards.
 
@@ -100,7 +104,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 | `frontend-data-layer` | fetching, caching, mutations, loading states |
 | `forms-validation` | any form, validation, submit handling |
 | `performance` | something is slow, profiling, budgets |
-| `dependency-management` | adding, upgrading or auditing a package |
+| `dependency-management` | adding, upgrading or auditing a package, Dependabot/Renovate PRs |
 | `i18n` | translations, locale, multilingual UI |
 
 ### Compliance & UI
@@ -132,7 +136,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 | Skill | Fires when |
 |---|---|
 | `git-workflow` | committing, branching, merging, tagging, undoing |
-| `ci-cd` | pipelines, branching, staging, "CI keeps failing" |
+| `ci-cd` | pipelines, branching, staging, "CI keeps failing", automated CI fixers, "no checks" |
 | `monitoring-alerting` | metrics, traces, SLOs, alert design, drift |
 
 ### Setup

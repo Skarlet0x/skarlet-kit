@@ -1,10 +1,10 @@
 # skarlet-kit
 
-Claude Code plugin with the owner's engineering standards: skills, review agents, one git hook. See `docs/ARCHITECTURE.md` and `docs/DECISIONS.md`.
+Claude Code plugin with the owner's engineering standards: skills, review agents, two hooks (`skill-router`, `git-guard`). See `docs/ARCHITECTURE.md` and `docs/DECISIONS.md`.
 
 ## Commands
 
-- Hook tests: `node --test plugins/skarlet-kit/hooks/git-guard.test.mjs` (pass the file; a directory fails on Windows)
+- Hook tests: `node --test plugins/skarlet-kit/hooks/test/git-guard.test.mjs plugins/skarlet-kit/hooks/test/skill-router.test.mjs` (name the files; a directory fails on Windows)
 - Contrast script self-test: `node plugins/skarlet-kit/skills/a11y-contrast/scripts/contrast.mjs --selftest`
 
 ## Rules
@@ -13,6 +13,8 @@ Claude Code plugin with the owner's engineering standards: skills, review agents
 - Rules are stack-neutral; a named platform is an example only (D8).
 - Instruction text states goal, reason and completion criteria at normal volume, with no emphasis boosters (D10).
 - Skill descriptions load in every session: keep them trigger-shaped and check the total size when adding one.
-- Bump `version` in both `plugins/skarlet-kit/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` on release.
+- No `version` field in the manifests: every merged commit is an update (D12).
+- A new skill needs a route in `hooks/skill-router.mjs`; the router test fails without one.
+- No CI: this is a Markdown collection; run the hook tests locally before a PR.
 - Never push directly to `main`; land changes through a PR.
 - Comments: match surrounding code.

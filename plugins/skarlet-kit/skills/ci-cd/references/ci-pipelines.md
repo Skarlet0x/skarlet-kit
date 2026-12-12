@@ -62,6 +62,22 @@ Short-lived branches off `main`, merged within a day or two (older branches are 
 Rulesets over classic branch protection (they apply to admins, support per-actor bypass, underpin merge queues): require a passing status check, linear history, branch deletion on merge; require review when someone else exists, since self-approval on a solo repo is theatre but the status check is not. A required check is one you would never bypass; a check you routinely click through should not be required.
 Trunk-based; merge queue when ≥2 contributors or many PRs (tests the merged result, avoids "green alone, red together"); solo: require status check, skip self-approval. Release from tag on main; hotfix = commit to main then cherry-pick to release branch if one exists (Google: forward only). Protect the release workflow: tags protected, deploy only from protected refs.
 
+## Checks that never run
+"No checks reported" is an untested PR, and with required checks one that can never merge.
+- Confirm the trigger fires: open a test PR and watch the run appear. Some repos never start `pull_request` workflows (org settings, app installation, causes visible only to admins); add a `push` trigger as a fallback so results attach to the commit either way.
+- A `workflow_dispatch` run can pass on the commit and still leave the PR showing no checks.
+- A push made with the workflow's `GITHUB_TOKEN` starts no new runs (loop prevention). A PR run caused by `github-actions[bot]` can wait at "approval required" until a person approves it. A GitHub App token behaves like a person's. If automation pushes commits that need CI, accept the approval click or push with an App token, which is an org-level decision.
+- Dependabot-triggered runs see only Dependabot secrets and a read-only token unless the workflow raises `permissions:`; a secret set only under Actions is empty there.
+
+## Automated CI fixes
+An agent that repairs red CI hides problems if it may make the failure go away by any means.
+- Scope: only after a failed run on a same-repository PR branch, never forks or `main`; skip if the branch moved since the failure; cap attempts per PR (two).
+- Roles: the agent edits files with a narrow tool list (read, edit, the project's lint/test/build commands, read-only git). The workflow re-runs every gate, then commits and pushes only if they pass. The agent never commits, pushes or merges; a person merges.
+- Root cause: trace the failure to the change that introduced it, fix the same mistake elsewhere, add a cheap guard (regression test, schema constraint). Not fixes: `eslint-disable`, renaming an unused variable to `_x`, skipped or deleted tests, looser schema or lint rules, pinning a dependency back.
+- Report: *Symptom / Root cause / Fix / Prevention* in the commit message and a PR comment.
+- Prove it on a throwaway PR with a deliberate failure (an unused variable), then close it.
+- Pin the agent's action to a SHA; its credentials go into secrets, set by the person who owns them, never pasted through a chat.
+
 ## Repo CI checks the kit recommends
 Mechanical checks that live in CI rather than in Claude hooks; each applies only when the repo has the trait.
 | Check | Mechanical condition | Applies when |
