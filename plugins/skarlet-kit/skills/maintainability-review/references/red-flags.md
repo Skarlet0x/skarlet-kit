@@ -172,6 +172,16 @@ Also: handler with no awaited call; optimistic update with no rollback; validate
 - Floating-point money; use a decimal type or integer cents (see raw primitives, section B). Sev: W.
 - Timezone handling that works only in the author's zone. Detect: tests run under a non-local `TZ`; naive datetimes in stored data. Sev: W.
 
+### Memory: growth nobody bounds, lifetimes nobody ends
+Leaks pass every test and surface days later as a crash or an OOM kill. Per-runtime detail: `performance` → `references/memory-and-gc.md`.
+- Unbounded growth: a cache, memo, `Map`/dict keyed by id, user or request, queue or buffer with no size limit and no eviction. Detect: new module- or class-level collection written in a request, event or loop path. Sev: W in long-lived processes (servers, workers, desktop apps), H elsewhere.
+- Lifetime with no owner: `addEventListener`, `.on(`, `subscribe(`, `setInterval`, a spawned task or thread with no matching removal, unsubscribe, clear, cancel or join; a React effect that subscribes without returning a cleanup. Detect: grep the diff for the add call and its pair. Sev: W.
+- Python: `@lru_cache`/`@cache` on a method (holds `self`, Ruff `B019`); exceptions or tracebacks stored in long-lived structures; `maxsize=None` on a cache keyed by user input. Sev: W.
+- Rust: `Rc`/`Arc` parent-child links in both directions without `Weak`; `mem::forget`/`Box::leak` outside one-time setup. Sev: W.
+- C: an early `return` between allocations instead of the cleanup path; `x = realloc(x, n)`; `malloc(n * size)` with unchecked `n`; no stated owner for a returned pointer. Sev: W.
+- Whole-input loading where streaming would do: `read()` / `readFileSync` / `pd.read_csv` / `fetch().json()` on input whose size the code does not control. Sev: H, W when the input is user-supplied or unbounded.
+- Fix: a bound with eviction, an owner that ends the lifetime (cleanup, `AbortController`, context manager, `Drop`, `using`), or a stream.
+
 ## G. Review process checks
 - "How will I know this works in production?": new behaviour adds an event field or span. Missing = H.
 - Optimisation without reference-equivalence test and before/after benchmark (incl. memory) = H.
@@ -184,6 +194,7 @@ Also: handler with no awaited call; optimistic update with no rollback; validate
 4. Manifest vs imports; orphan symbols; flag rollout.
 5. Interface changes: leakage, overexposure, pass-through, doc contract.
 6. Error handling: masked, untested, caught-too-broad.
+6a. Memory: every new collection has a bound, every new listener, subscription, timer and task has its pair, large inputs stream (section F).
 7. Names/types for new identifiers.
 8. Comments: markers, repeats, stale, interface docs.
 9. Output: group W then H then N, `file:line`, fix; state scope read.

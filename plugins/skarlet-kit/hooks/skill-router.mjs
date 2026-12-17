@@ -31,7 +31,7 @@ export const ROUTES = {
   'ml-systems': /\b(ml|machine learning|model training|train(ing)? a model|features? store|inference|serving|drift|classifier|embedding\w*)\b/i,
   'monitoring-alerting': /\b(monitor\w*|alert\w*|observab\w*|dashboard\w*|slo\w*|metrics?|logging|tracing|watcher|wächter)\b/i,
   'native-code-standards': /\b(c\+\+|cpp|python|\.py\b|raii|pybind|type hints?)\b/i,
-  'performance': /\b(slow|latency|performance|profil\w*|optimi[sz]\w*|p95|p99|throughput|memory leak)\b/i,
+  'performance': /\b(slow|latency|performance|profil\w*|optimi[sz]\w*|p95|p99|throughput|memory leak|garbage collect\w*|out of memory|oom\w*|heap)\b/i,
   'post-deploy-verify': /\b(just (deployed|shipped|released)|after (the )?deploy\w*|post-?deploy|smoke test\w*|is it live)\b/i,
   'privacy-consent': /\b(privacy|gdpr|dsgvo|consent|cookie\w*|personal data|pii|datenschutz|impressum|terms of service)\b/i,
   'project-bootstrap': /\b(new (repo|project)|bootstrap|scaffold\w*|set ?up (a |the )?repo|claude\.md|gitignore)\b/i,

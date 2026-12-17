@@ -1,6 +1,6 @@
 ---
 name: performance
-description: Finding, measuring and fixing what is slow, at any layer. Use when designing, choosing, brainstorming or reviewing anything about speed, latency, throughput, memory, load tests, benchmarks, profiling, percentiles (p95/p99), A/B tests, regressions, performance budgets, caching, payload size, main-thread work, or local LLM tokens/s. Also when comparing two numbers or versions, deciding whether a difference is real, or asked "why is it slow" or "make it faster".
+description: Finding, measuring and fixing what is slow, at any layer. Use when designing, choosing, brainstorming or reviewing anything about speed, latency, throughput, memory, memory leaks, garbage collection, heap limits, load tests, benchmarks, profiling, percentiles (p95/p99), A/B tests, regressions, performance budgets, caching, payload size, main-thread work, or local LLM tokens/s. Also when comparing two numbers or versions, deciding whether a difference is real, or asked "why is it slow" or "make it faster".
 ---
 
 # Performance and measurement
@@ -13,6 +13,7 @@ Measure first, change one thing, measure again. Intuition about where time goes 
 | Which number to report, sample size, percentiles, is a difference real, A/B tests | `references/comparing-numbers.md` |
 | Where the time goes, bound classification, benchmark design, load tests, CI regression gates, local LLM benchmarks | `references/profiling-methodology.md` |
 | Which fix by layer and when it pays; counterfeit fixes | `references/performance-techniques.md` |
+| Memory and garbage collection in C, Python, JavaScript/TypeScript, Rust; heap limits in containers; leak sources per runtime | `references/memory-and-gc.md` |
 | Step-by-step: slow page, benchmark, load test, budgets, A/B, compare versions, profile Python, local LLM | `references/playbooks.md` |
 
 ## The method
@@ -69,7 +70,7 @@ Micro-optimising a loop inside a request that waits 800 ms on a network call is 
 - **Percentile sample sizes** *(derived)*: p95 needs 100+ samples and p99 1,000+; with fewer, report the max and the count.
 - **Local-model benchmarks** report prompt-eval and generation tokens/s separately, cold vs warm, sustained rather than burst, with context length, quantisation and offload recorded.
 - **Tuned constants** carry the measured reason next to them (`Reason:` with the number). Re-measure after a dependency, runtime or model upgrade and keep the last-known-good number.
-- **Memory leaks** show as growth over a long session, not one measurement: heap snapshots at intervals, then compare. In long-lived apps a leak ends as a crash.
+- **Memory leaks** show as growth over a long session, not one measurement: heap snapshots at intervals, then compare. In long-lived apps a leak ends as a crash. A runtime's heap limit sits below the container's memory limit with headroom (`references/memory-and-gc.md`).
 
 ## Top pitfalls
 1. Optimising by theory; a fix with no before/after number.

@@ -55,6 +55,7 @@ Do less work > do it fewer times (batch, cache) > do it in parallel > do it clos
 - GC pauses show as tail latency; reduce allocation in hot loops before tuning GC.
 - Local models: weights resident; paging to CPU/NVMe costs transfer latency but beats failing; KV cache grows linearly with context and batch (Fregly ch16; Huyen ch9).
 - Verify: RSS/heap plateau over a soak run, peak memory in the benchmark table.
+- Per-runtime models, leak sources, heap limits and tools (C, Python, JavaScript/TypeScript, Rust): `memory-and-gc.md`.
 
 ## Concurrency and CPU work
 - Match mechanism to bound: I/O-bound -> async/threads; CPU-bound -> processes/native/vectorised (runtimes with a global lock do not speed up CPU threads); memory-bound -> reduce bytes, not threads.

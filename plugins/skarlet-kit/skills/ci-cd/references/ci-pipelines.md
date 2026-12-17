@@ -88,6 +88,9 @@ Mechanical checks that live in CI rather than in Claude hooks; each applies only
 | Architecture fitness | No import cycles; declared layer direction; directories match the component table; fan-in/fan-out ratchet | at least 3 modules |
 | Eval gate | Runner exits non-zero if `errored + skipped > 0`, any metric is below the baseline file, or any golden input appears in `prompts/**` | repos with an eval suite |
 | Shared-store boundaries | The store's catalog shows no reference across non-allowlisted namespaces | a declared shared data store |
+| Memory lint | Ruff `B019` (cache on a method); ESLint `react-hooks/exhaustive-deps`; Clippy `mem_forget`; each at error level | Python / React / Rust code |
+| Sanitized tests | Test suite built and run under AddressSanitizer with leak detection (`ASAN_OPTIONS=detect_leaks=1`); any report fails | C or C++ code, or Rust with `unsafe`/FFI |
+| Memory soak | Repeat a representative action N then 2N times in one process; fail if heap or RSS grows by more than a measured noise threshold between the two | long-lived services, workers, desktop apps |
 Pair the pipeline with a plain-push block on `main` (the `git-guard` hook, escape `SKARLET_KIT_ALLOW_MAIN_PUSH=1` for a first push) and server-side branch protection requiring a PR with zero approvals on solo repos; the hook only guards Claude's sessions.
 
 ## Observability of the pipeline itself
