@@ -46,6 +46,7 @@ Evals before iteration (a change without numbers is a guess)
 - Read ~100 traces and write your own failure modes before writing evaluators; fix prompts that never stated the requirement first.
 - Twenty genuine cases beat two hundred synthetic ones. Every bug report becomes an eval case; include boring cases, refusals, empty, adversarial, wrong-language, too-long and "I don't know" inputs, so regressions are caught where nobody looks.
 - Code checks (schema, executing the call, end state) before judges. A judge is binary, one failure mode, validated on held-out labels with TPR/TNR; unvalidated, you have measured the judge.
+- A published eval reruns from git: case list with weights, prompts, the commands the run manifests recorded, and a values-free list of truth corrections (judge verdicts, label fixes, manual checks per case and field) are committed, so a reader sees how much the score rests on corrections and a rerun on fresh data knows it must judge its own (`data-quality` playbook 8).
 - Keep eval cases out of prompts and examples. Run paired before/after on every prompt, model or tool-schema change and report both numbers with n and an interval. Errored, timed-out and skipped cases count as failures.
 
 Prompts are code
