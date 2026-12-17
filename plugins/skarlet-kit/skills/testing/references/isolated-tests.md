@@ -1,6 +1,16 @@
-# Isolated tests that earn their place
+# Unit and isolated tests
 
-Isolated tests (unit, component, property, fuzz) are for failures E2E cannot reach reliably: authorization and tenant boundaries, money and unit maths, concurrency, parsers and decoders, and incident regressions. In those places a fast test explores far more inputs than a browser can, and a deterministic schedule finds races a real run hits once a month. Elsewhere the E2E flow is the check (`../SKILL.md`).
+Unit tests run in CI on every push and pin the logic of each change; the E2E flow, run before push, proves the change works for its user (`../SKILL.md`). Where failures are dangerous (authorization and tenant boundaries, money and unit maths, concurrency, parsers and decoders, incident regressions) the unit layer goes deeper, because a fast test explores far more inputs than a browser can and a deterministic schedule finds races a real run hits once a month.
+
+## Unit tests that earn their place in CI
+- **Test the public seam:** the function, class API or handler a caller uses, with its collaborators real or faked. Private helpers, call order and internal state are implementation; a test that breaks when they change while behaviour holds is a cost, not a guard.
+- **Cover what the module decides:** rules and calculations, state transitions, validation and parsing, boundary values (empty, one, many, maximum, just past each limit), and the error outcomes the module promises. Skip glue, framework configuration, getters and one-line delegation: the E2E flow covers them.
+- **Expected values come from outside the code:** the spec, an issue, a hand calculation or an independent reference, never a value copied from a run (arXiv 2410.21136).
+- **Real objects first, then fakes:** an in-memory repository or a fake clock honouring the real contract; mocks only at I/O you do not own, created from the real signature (`test-smells.md`).
+- **One behaviour per test, named for it** (`refund_over_captured_amount_is_rejected`), arrange-act-assert, no branching or loops in the test body.
+- **Fast and deterministic:** the unit suite finishes in seconds to a few minutes, with no network, real clock, unseeded randomness or shared files, so CI can run all of it on every push.
+- **Proven to bite:** each new test seen failing once; for authorization, money and parser code, mutation testing on the diff shows the tests kill the mutants (below).
+- **Not committed:** probes written mid-task to watch the code (prints, not-null checks); they stay in scratch with their transcript (`agent-verification.md`).
 
 ## Failure list first
 - Before writing the code, list the ways it can fail, one line each: the input or state that triggers it and the wrong observable outcome. Then write tests from the list, then the code. This is Beck's test list (behavioural variants, failure cases, behaviour that must hold) narrowed to failures (Beck, "Canon TDD"); Böckeler found up-front design beat test-by-test growth in agent runs.
@@ -77,7 +87,8 @@ Reproduce the incident at the cheapest layer that shows it, see the test fail fo
 | Concurrency test passes once, fails rarely in CI | loop it 1,000 times; TSan build | race → stress loop, loom/shuttle model, sanitizer job |
 | Fuzz crash fixed, no test added | regression inputs in the suite | crash unguarded → commit the input as a normal test case |
 | Bug fixed, no failing test in the PR | PR diff | regression unguarded → failing test at the cheapest reproducing layer |
-| Isolated tests for a CRUD screen with no failure list | read test intent | tests where E2E suffices → one E2E flow, delete the restating unit tests |
+| Unit tests that restate the implementation (mock call order, private fields, values copied from a run) | read test intent; rename an internal and rerun | implementation-coupled tests → rewrite against the public seam with spec values, or delete where the E2E flow covers it |
+| Logic change with only an E2E test | diff touches rules or calculations; no unit test added | logic unpinned in CI → unit tests at the seam for its cases |
 | Authorization tested only through mocks | store doubles in auth tests | mocked policies → real engine on the local stack |
 
 ## Sources

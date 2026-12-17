@@ -15,7 +15,7 @@ Moves, in order of payoff: (1) delete the markdown linter from CI; (2) split the
 
 ## Pipeline shape
 Stages, cheapest/fastest first, fail-fast: install (locked) → static (types, bug-class lint, generated-file drift) → unit → build → integration (real DB/service containers) → e2e/critical journeys → security scans → package → deploy staging → smoke → promote prod.
-- **Tiering:** per-push = static+unit+build (<10 min); PR/merge-queue = integration+e2e on affected areas; nightly/scheduled = full matrix, mutation/fuzz, dependency & license audit, long LLM eval, restore test, golden replay. Don't put nightly work on the PR path.
+- **Tiering:** before push, locally = the E2E flows the change touches, through a pre-push hook (`testing`); per-push in CI = static+unit+build (<10 min); PR/merge-queue = integration and contract tests on affected areas; nightly/scheduled = full E2E suite against `main` as the backstop, full matrix, mutation/fuzz, dependency & license audit, long LLM eval, restore test, golden replay. Don't put nightly work on the PR path.
 - **Merge gate = one aggregate required check** ("ci-ok" job depending on all others, `if: always()` with explicit result check). Path-filtered or skipped jobs never leave a required check pending; skipped ≠ passed, so the aggregate must verify required jobs ran when their paths changed.
 - **Execution proof:** each test stage prints executed count; fail if `executed == 0` or `skipped+errored > 0` for suites that must run (the eval gate below). Green with zero tests is the commonest false pass.
 - **Build once:** CI produces the artifact tagged by commit SHA; staging and prod deploy that digest; env config injected at release (12-factor build/release/run; releases immutable, uniquely id'd, rollback = repoint). Google SRE: hermetic, reproducible builds, versioned toolchain, cherry-pick fixes onto release branch not merge back (sre.google/sre-book/release-engineering).
@@ -40,7 +40,7 @@ Per-domain gates to add when the repo has the trait: eval suite (LLM) when `prom
 **Measure:** flake rate per test from CI history; top-10 flaky list reviewed weekly; time-to-quarantine.
 
 ## Test layers for pipelines (cost vs signal)
-E2E flows on the hermetic local stack are the default check: a smoke set per PR, affected areas in the merge queue, the full suite nightly. Isolated tests cover authorization, money, concurrency, parsers and incident regressions; contract tests run between deployables; smoke runs in staging and prod (`testing`). For LLM features: deterministic checks + canary prompts (trivial known-answer) at deploy; full eval on prompt/model change (see `llmops-eval`). Never mock the database for authorization tests — verify against real engine/policies.
+Unit tests (smartly written against the spec, `testing`) run in CI on every push; integration with the real database (catches migration, query and authorization bugs unit tests cannot) and contract tests between deployables run on the PR; the E2E flows a change touches run locally on the hermetic stack before push, and the full E2E suite runs on a schedule against `main`; smoke runs in staging and prod. For LLM features: deterministic checks + canary prompts (trivial known-answer) at deploy; full eval on prompt/model change (see `llmops-eval`). Never mock the database for authorization tests — verify against real engine/policies.
 
 ## Secrets and identity in CI
 - **OIDC federation** to cloud/registry; no long-lived cloud keys; trust policy scoped to repo + branch/environment claim; short-lived tokens.

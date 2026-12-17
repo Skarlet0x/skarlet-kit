@@ -91,16 +91,17 @@ Drivers per surface: `e2e-surfaces.md`; stack rules: `hermetic-stack.md`; agent 
 **Common mistakes:** a global mutation-score threshold; counting tests collected instead of executed; a test-surface check that blocks without a way to state a reason.
 **Done when:** a planted skip, a planted empty test directory and a planted assertion change without a note each fail CI on a throwaway PR.
 
-## 9. Keep the suite inside its time budget
-**Goal:** the PR lane stays fast without dropping E2E from it.
-**Inputs:** per-test durations from CI history, the budget from `ci-cd`.
-1. Read per-test and per-shard durations; find outliers.
-2. Shard by duration; start the stack in parallel with install.
-3. Tag a smoke set of critical journeys for every PR; affected-area E2E in the merge queue; the full suite nightly.
-4. Speed up the stack before cutting tests: saved sessions, template-clone resets, no container restarts.
-5. Past the size cap, retire or merge one test to add one.
-**Common mistakes:** moving all E2E to nightly; raising the timeout; sharding by file count.
-**Done when:** PR-lane p95 time-to-green sits inside the budget for a week.
+## 9. Keep both layers inside their time budgets
+**Goal:** the pre-push E2E run stays short enough that nobody skips it, and the CI unit suite stays inside the `ci-cd` per-push budget.
+**Inputs:** per-test durations (local runs and CI history), the budget from `ci-cd`.
+1. Read per-test durations for both layers; find outliers.
+2. Pre-push: tag E2E flows by area and let the pre-push hook run the areas the diff touches; start the stack once and keep it warm between runs.
+3. Speed up the stack before cutting tests: saved sessions, template-clone resets, no container restarts.
+4. CI: run unit tests in parallel shards by duration; move a slow unit test that needs real I/O to the integration lane.
+5. Schedule the full E2E suite against `main` and route its failures to the owner the same day.
+6. Past the size cap, retire or merge one E2E test to add one.
+**Common mistakes:** a pre-push hook that runs the whole E2E suite; unit tests that start containers; raising timeouts; letting the scheduled backstop stay red.
+**Done when:** the pre-push run for a typical change takes a few minutes, the CI unit lane sits inside its budget, and the scheduled full run is green or owned.
 
 ## 10. Review an agent-written test change
 **Goal:** tests in the PR check the spec, not the implementation.

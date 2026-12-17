@@ -37,7 +37,7 @@ E2E by default works only when the stack it runs on is local, reset between test
 - Use ephemeral ports and per-worker resources so parallel workers do not collide.
 
 ## Time budget
-- Derive the PR-lane budget from how long people wait: `ci-cd` keeps per-push under 10 minutes. Tag a smoke set of critical journeys for every PR, run affected-area E2E in the merge queue, and the full suite nightly.
+- Two budgets. Pre-push: the E2E flows a change touches finish in a few minutes on a developer machine, or people and agents learn to skip them; a pre-push hook (examples: lefthook, husky, pre-commit's `pre-push` stage) selects them by tag or changed path. CI per push: unit tests, static checks and build under the `ci-cd` budget of 10 minutes. The full E2E suite runs on a schedule against `main` as the backstop.
 - Shard by historical duration, not file count (`--shard` plus a duration-aware split). Move slow outliers to their own lane rather than raising the timeout.
 - Past a size cap, adding an E2E test retires or merges one, so the suite stays fast *(practitioner advice; set the cap from the budget)*.
 - A quarantined E2E test keeps running in its non-blocking lane and keeps uploading its trace, so the flake can be diagnosed from artifacts *(derived)*.
