@@ -50,6 +50,8 @@ Quality of design and code, plus comments: code that will be wrong later, or is 
 - **Optimisations** ship with a reference-equivalence test and a before/after benchmark including memory (see `performance`).
 - **Complexity:** cyclomatic complexity flagged at 10, target under 5 for new and generated code.
 - **Comments** follow `references/comments.md`. Project `Comments:` sets the style; when unset, match the surrounding code's comment density, naming and idiom, and apply `both` to new modules (native doc comments with contracts on public interfaces and module headers, one-line `Prefix: claim` breadcrumbs elsewhere). Precedence: user instruction, path-scoped rules, project setting, default. Never leave commented-out code or bare TODOs; update or delete every comment in the scope of changed code in the same diff, because wrong comments are the measured harm.
+- **Every entry point executes in a test.** A script that needs local data gets at least an import and `--help` run, or a fixture run, because a signature change otherwise breaks it while tests and lint stay green.
+- **Docs are checked by script, not by reading:** every file path named in the docs exists, every documented command runs, and no tracked script lives under an ignored folder. For a repo that publishes numbers (analysis, eval, benchmark), copy `git ls-files` to a temp folder and run the tests there; that is the repo a reviewer actually gets.
 - **Docs decay too:** a README describing a setup that no longer works, or a checklist unticked for two quarters, costs more than none. Tier long lists.
 
 ## Top pitfalls
