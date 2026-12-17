@@ -68,6 +68,7 @@ The gates are in `SKILL.md`; alert design is in `monitoring-alerting`. Sources: 
 
 ## Regression detection
 - Perf test beside functional tests: short benchmark on consistent hardware vs stored baseline; fail when median of N runs exceeds baseline by more than the measured A/A spread; require persistence over 3 runs (Fregly ch13). Shared cloud runners vary: use same runner class or compare to a control benchmark in the same job.
+- Microbenchmarks of deterministic CPU-bound code (`timeit`, criterion, Benchmark.js): the minimum of repeats estimates the cost without scheduler noise (Gorelick ch2); anything with I/O, allocation or contention gets the median and spread as above. Confirm the benchmarked path is covered by tests first, so the faster version is also the correct one (Gorelick ch2).
 - Re-baseline on hardware change; recalibrate alerts. Re-run after every dependency, runtime, driver or model upgrade ("bit rot"); compare to last-known-good (Fregly ch5, ch13).
 - Canary/staged rollout of optimisations with real-traffic comparison; tag requests by version and fallback path (Fregly ch16).
 - Budgets: set from user-visible goals (see the Budgets gate in `SKILL.md`), check in CI per route/endpoint, fail the build over budget. A gate with no owner or a bypass habit is a drifting gate.

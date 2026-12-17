@@ -93,7 +93,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 |---|---|
 | `security-gate` | auth, input handling, migrations, endpoints, "is this safe" |
 | `maintainability-review` | PR review, refactoring, "does this look right" |
-| `tdd-loop` | writing tests, fixing a bug, coverage questions |
+| `testing` | writing or reviewing tests, verifying a change works, fixing a bug, E2E setup, flaky tests, snapshots and goldens, mocks, property/fuzz/mutation testing |
 | `debugging` | something is broken, intermittent, or "still broken" |
 | `incident-response` | production is down, writing a postmortem |
 
@@ -103,7 +103,8 @@ The service-role JWT check decodes the payload rather than matching the literal 
 | `database-design` | schema, queries, indexes, N+1, pagination |
 | `frontend-data-layer` | fetching, caching, mutations, loading states |
 | `forms-validation` | any form, validation, submit handling |
-| `performance` | something is slow, profiling, budgets |
+| `performance` | something is slow, profiling, budgets, accidental quadratic code |
+| `concurrency` | threads, async/await, event loops, races, deadlocks, cancellation, backpressure |
 | `dependency-management` | adding, upgrading or auditing a package, Dependabot/Renovate PRs |
 | `i18n` | translations, locale, multilingual UI |
 

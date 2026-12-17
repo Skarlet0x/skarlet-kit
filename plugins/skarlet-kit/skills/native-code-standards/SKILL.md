@@ -60,6 +60,7 @@ clang-tidy / cppcheck             # triage new findings
 - A data race is undefined behavior, not a rare wrong answer. Use `std::atomic` for genuinely atomic values.
 - Establish a lock ordering and document it. Deadlocks are an ordering bug.
 - Prefer message passing or a task queue over shared memory where the design allows.
+- Run the suite under ThreadSanitizer in a CI job separate from ASan (the two cannot share a build); Clang `-Wthread-safety` with `GUARDED_BY` checks lock discipline at compile time. Threads, async, the GIL and free-threaded Python in depth: `concurrency` skill.
 
 ---
 
@@ -68,7 +69,7 @@ clang-tidy / cppcheck             # triage new findings
 ## Types and contracts
 
 - Type hints on every public function. Run `mypy` or `pyright` in CI — untested hints drift into fiction.
-- `from __future__ import annotations` for cleaner forward references.
+- `from __future__ import annotations` for forward references on Python 3.13 and older; 3.14 evaluates annotations lazily (PEP 649), so it is unnecessary there.
 - Dataclasses or Pydantic models over dicts passed between functions. A dict is an undocumented, unvalidated, untyped record.
 - Validate at the boundary with a schema; trust the types inside.
 
@@ -97,7 +98,7 @@ clang-tidy / cppcheck             # triage new findings
 
 - Profile before optimizing. `cProfile` and a flame graph; the bottleneck is rarely where it feels like it is.
 - Vectorize with NumPy rather than looping over rows; a Python-level loop over a large array is typically two orders of magnitude slower.
-- The GIL means threads help I/O-bound work and not CPU-bound work. Use `multiprocessing` or a native extension for CPU.
+- On the default (GIL) build, threads help I/O-bound work and native code that releases the GIL, not pure-Python CPU work. Check the build (`sys._is_gil_enabled()`) before choosing threads for CPU work; otherwise use processes or a native extension (`concurrency` → `references/per-language.md`).
 - `__slots__` or dataclasses for objects created in large numbers.
 
 ---

@@ -14,6 +14,7 @@
 | D10 | 2026-12-11 | Accepted | Prompt style | Instruction text follows current-model prompting guidance | |
 | D11 | 2026-12-02 | Accepted | Triggering | A prompt hook names matching skills | |
 | D12 | 2026-12-02 | Accepted | Release | Version by commit: no `version` field in the manifests | |
+| D13 | 2026-12-17 | Accepted | Testing | E2E by default; `tdd-loop` replaced by `testing` | |
 
 ## D1. Skills instead of a long CLAUDE.md
 
@@ -89,3 +90,12 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
 - **Context:** the fixed `version` 0.2.0 kept installed copies frozen, since the plugin manager only updates when the version changes.
 - **Outcome:** neither manifest carries a `version`; every merged commit counts as an update.
 - **Rejected:** bumping the version on each release, which is easy to forget and leaves users on stale copies.
+
+## D13. E2E by default; `tdd-loop` replaced by `testing`
+
+- **Context:** agent studies show unit tests and curl passing while features were broken end to end, until the agent drove a browser (Anthropic, "Effective harnesses for long-running agents"). Tests that agents write mid-task barely moved resolution rates while costing up to half the input tokens (arXiv 2602.07900). Agent-written oracles encode current behaviour (arXiv 2410.21136), agents over-mock (arXiv 2602.00409) and edit tests to pass when tests and spec conflict (ImpossibleBench).
+- **Outcome:** a behaviour change is verified by driving the real product (real auth, local data stores, real HTTP, browser or simulator) on a hermetic local stack, and every run leaves an artifact: report and committed goldens or transcripts every time, trace, video and screenshots on failure or on request, because full traces on every run are slow. Isolated tests are reserved for authorization and tenant boundaries, money and unit maths, concurrency, parsers and incident regressions, written before the code from a failure list. Criteria come from a spec or the failure list, never from the implementation. Agents probe with scratch scripts and a transcript and do not commit throwaway tests; changes to test surfaces carry a stated reason. Dead-code, duplication and strict-type gates join the recommended repo CI checks.
+- **Options considered:** the test pyramid ("cheapest suitable layer"; Google's "Just say no to more end-to-end tests"); the testing trophy (mostly integration); E2E by default.
+- **Rationale:** agents make E2E cheap to write and maintain; the remaining costs, run time and flakiness that rises with test size, are handled by hermetic stacks, auto-waiting assertions, same-day quarantine and a PR-lane time budget.
+- **Consequences:** projects need a one-command local stack; CI asserts executed counts and flags test-surface changes; the global rules on automated tests and the cheapest layer need rewording to match.
+- **Rejected:** the pyramid as the default, because it misses the end-to-end failures agents produce (it stays the tool for the five isolated categories); mandatory TDD for agents (3-8.5x tokens with no quality or mutation-score gain in Böckeler's runs; TDD prompting alone raised regressions in TDAD).

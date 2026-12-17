@@ -40,7 +40,7 @@ Per-domain gates to add when the repo has the trait: eval suite (LLM) when `prom
 **Measure:** flake rate per test from CI history; top-10 flaky list reviewed weekly; time-to-quarantine.
 
 ## Test layers for pipelines (cost vs signal)
-Unit (ms, most) → contract/integration with real DB (seconds; catch migration, query, RLS/authorization bugs unit tests cannot) → a few e2e critical journeys (login, core action, payment) → smoke in staging/prod. For LLM features: deterministic checks + canary prompts (trivial known-answer) at deploy; full eval on prompt/model change (see `llmops-eval`). Never mock the database for authorization tests — verify against real engine/policies.
+E2E flows on the hermetic local stack are the default check: a smoke set per PR, affected areas in the merge queue, the full suite nightly. Isolated tests cover authorization, money, concurrency, parsers and incident regressions; contract tests run between deployables; smoke runs in staging and prod (`testing`). For LLM features: deterministic checks + canary prompts (trivial known-answer) at deploy; full eval on prompt/model change (see `llmops-eval`). Never mock the database for authorization tests — verify against real engine/policies.
 
 ## Secrets and identity in CI
 - **OIDC federation** to cloud/registry; no long-lived cloud keys; trust policy scoped to repo + branch/environment claim; short-lived tokens.
@@ -88,6 +88,9 @@ Mechanical checks that live in CI rather than in Claude hooks; each applies only
 | Architecture fitness | No import cycles; declared layer direction; directories match the component table; fan-in/fan-out ratchet | at least 3 modules |
 | Eval gate | Runner exits non-zero if `errored + skipped > 0`, any metric is below the baseline file, or any golden input appears in `prompts/**` | repos with an eval suite |
 | Shared-store boundaries | The store's catalog shows no reference across non-allowlisted namespaces | a declared shared data store |
+| Dead code | Unused files, exports and dependencies fail the build: knip (JS/TS; `--production --strict` for shipped code), vulture (Python; gate at confidence 60 with a whitelist from `--make-whitelist` whose entries carry reasons, since unused functions and classes score 60 and a higher threshold reports only imports, arguments and unreachable code), `cargo-machete`/`cargo udeps` (Rust), `-Wunused` at error level (C). A false positive goes into the tool's per-package ignore list with a reason, never a rule disable | always; agent-written code leaves scaffolding behind |
+| Duplication | jscpd (or an equivalent clone detector) per scanned area with a threshold set just above today's level (start near 5%), ratcheted down; set the exit code explicitly, since jscpd exits 0 on findings unless told otherwise; over the threshold, extract the shared code, never raise the threshold. Areas duplicated by design (generated or templated code) get their own documented threshold | always |
+| Strict types | TypeScript `strict` plus `noUncheckedIndexedAccess`; mypy `--strict` or pyright `strict` on new modules; no new `any`/`# type: ignore` without a reason (counted, ratcheted) | typed languages |
 | Memory lint | Ruff `B019` (cache on a method); ESLint `react-hooks/exhaustive-deps`; Clippy `mem_forget`; each at error level | Python / React / Rust code |
 | Sanitized tests | Test suite built and run under AddressSanitizer with leak detection (`ASAN_OPTIONS=detect_leaks=1`); any report fails | C or C++ code, or Rust with `unsafe`/FFI |
 | Memory soak | Repeat a representative action N then 2N times in one process; fail if heap or RSS grows by more than a measured noise threshold between the two | long-lived services, workers, desktop apps |

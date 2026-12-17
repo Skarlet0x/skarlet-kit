@@ -68,7 +68,7 @@ def busy_cursor(widget):
 
 - Annotate every public function. Internal helpers where it helps.
 - **Narrow types beat `Any`.** `Any` disables checking silently and spreads.
-- `Sequence`/`Iterable`/`Mapping` for parameters, concrete types for returns — accept broadly, return precisely.
+- `Sequence`/`Iterable`/`Mapping` for parameters, concrete types for returns — accept broadly, return precisely. `Iterable[str]` also accepts a bare `str`, which iterates characters; use `Sequence[str]` plus a runtime check, or `list[str]`, where a lone string is a likely mistake (Anaya ch1).
 - `X | None` rather than `Optional[X]` on modern Python, and only where `None` is genuinely meaningful.
 - Type aliases for anything repeated: `Millimetres = float` documents intent that a bare `float` does not.
 - Run the checker in CI. Unenforced annotations drift into fiction.
