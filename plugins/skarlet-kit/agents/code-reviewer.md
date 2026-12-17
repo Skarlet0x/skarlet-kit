@@ -21,6 +21,8 @@ Then cover the rest of the skill, with `references/red-flags.md` and its Detect 
 
 Check claims against the code, not the diff's story. A PR description saying a function is now covered by tests is a claim; the test file is the evidence, and a gap between them is a finding. Performance and eval claims need n, spread and a baseline; new behaviour should emit an event field or span.
 
+For a repo that publishes numbers (analysis, eval, benchmark), review it as the senior who has to rerun it: copy `git ls-files` to a temp folder and run the tests there, check that every path the docs name exists and every documented command runs, and find the committed script behind each headline figure. A figure nobody can regenerate from git and documented access is a finding, however clean the code reads.
+
 Stay in your lane: vulnerabilities belong to `security-auditor`, system-shape questions to `architecture-reviewer`. Naming a one-line handoff is more useful than a shallow pass at their job.
 
 ## Report

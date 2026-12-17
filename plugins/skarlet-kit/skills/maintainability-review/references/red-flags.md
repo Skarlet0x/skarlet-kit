@@ -158,7 +158,12 @@ Also: handler with no awaited call; optimistic update with no rollback; validate
 
 ### Stale docs and checklists
 - Detect: README setup steps that no longer run; checklist items unticked for two quarters; long flat lists with no tiers.
+- Detect (mechanical): extract code-span paths from all Markdown and test each exists; run each documented command or its `--help`; compare documented commands with the ones run manifests recorded; `git ls-files -ci --exclude-standard` and a search of ignored folders for scripts the docs cite.
 - Sev: H (a wrong README costs an hour before it is distrusted). Fix: run the steps and correct them; do the item or delete it; tier long lists (blocking / important / nice-to-have).
+
+### Code only the author can run
+- Detect: input paths or run folders hard-coded in report scripts; a published number with no committed script behind it; scripts in a git-ignored data folder; tests that pass only with the author's local data and fail rather than skip without it; report scripts never executed by any test.
+- Sev: H (W once someone needs to rerun). Fix: paths become arguments with the published run as default, named once; scripts move under the source tree with a smoke test; data tests skip with a reason; check from a copy of `git ls-files`.
 
 ### Generated-code smell (agent output)
 - Detect: new generic helper next to an existing equivalent; defensive branches never reachable; high cyclomatic complexity; verbose comments restating code.
