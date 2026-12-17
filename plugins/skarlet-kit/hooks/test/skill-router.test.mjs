@@ -147,6 +147,15 @@ test('a 429 routes to concurrency only as an HTTP status', () => {
   assert.ok(!matchSkills('see issue 429 in the tracker for the details').includes('concurrency'));
 });
 
+test('rerun-from-git prompts route to data-quality, everyday reruns do not', () => {
+  assert.ok(matchSkills('rerun the analysis from git and check the published numbers').includes('data-quality'));
+  assert.ok(matchSkills('make the benchmark results reproducible from a clean checkout').includes('data-quality'));
+  assert.ok(matchSkills('is this code senior-ready?').includes('maintainability-review'));
+  for (const p of ['I cannot reproduce the crash on my machine', 'rerun the failing CI job', 'benchmark the two JSON parsers']) {
+    assert.ok(!matchSkills(p).includes('data-quality'), p);
+  }
+});
+
 test('stays quiet on short or unrelated prompts', () => {
   assert.deepEqual(matchSkills('ok'), []);
   assert.deepEqual(matchSkills('thanks, that looks good to me'), []);
