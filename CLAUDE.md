@@ -18,3 +18,4 @@ Claude Code plugin with the owner's engineering standards: skills, review agents
 - No CI: this is a Markdown collection; run the hook tests locally before a PR.
 - Never push directly to `main`; land changes through a PR.
 - Comments: match surrounding code.
+- Memory by construction: bound every cache, map keyed by id, queue and buffer; give every listener, timer, subscription and task an owner that ends it; stream input whose size the code does not control instead of loading it whole. (applies to the hook and script code).

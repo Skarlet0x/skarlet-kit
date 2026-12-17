@@ -22,7 +22,8 @@ The Detect tables in the skill's reference files (boundaries, ownership, contrac
 - `git log --name-only` churn per module: a "core" module touched by more than half of recent commits;
 - each component's responsibility in one sentence with no "and"/"also"; `*Manager`/`*Handler` names;
 - a DB write plus an external call with no outbox; failure behaviour per dependency (timeouts, backoff, degraded state);
-- which fitness functions exist in CI.
+- which fitness functions exist in CI;
+- memory at component boundaries: queues and buffers between components have a bound and backpressure, each long-lived process has a memory limit below its container's with the runtime heap sized to it, and a large payload is streamed rather than held whole (`performance` → `references/memory-and-gc.md`).
 
 ## Report
 
