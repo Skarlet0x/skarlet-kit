@@ -74,6 +74,7 @@ To add a source, cite it in the skill that uses it and add a row here.
 | PEP 257, Google Python style guide, Rust API guidelines | `maintainability-review` |
 | [Ink & Switch, Local-first software](https://www.inkandswitch.com/essay/local-first/); TanStack Query docs on optimistic updates | `frontend-data-layer` |
 | GDPR | `privacy-consent`, `security-gate`, `ship-gate`, `architecture-review`, `project-bootstrap` |
+| Python `gc` module docs and What's New in Python 3.14; Node.js CLI docs and "Understanding and tuning memory"; MDN `using`; TypeScript 5.2 release notes; glibc Memory Allocation Tunables; Clang AddressSanitizer docs; SEI CERT C (MEM rules); *The Rust Programming Language* ch15 and `std::mem::forget` | `performance` → `references/memory-and-gc.md` |
 
 ## Research
 
