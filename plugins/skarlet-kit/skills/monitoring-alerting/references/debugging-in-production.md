@@ -52,7 +52,7 @@ Signature: all routes slow, db wait time or queue-wait field rising, concurrent 
 Feature flag + subset of traffic + flag value on the event; compare flagged vs unflagged within same release. Staging cannot replicate production's data and concurrency; do not delay diagnosis waiting for parity. (Majors ch3-4, ch11)
 
 ### Reproduce from a trace
-Copy the failing event's inputs and flags into a local failing test (see `debugging`/`tdd-loop`). Redact before saving: production payloads are personal data.
+Copy the failing event's inputs and flags into a local failing test (see `debugging`/`testing`). Redact before saving: production payloads are personal data.
 
 ### Hypothesis log
 Write down each hypothesis, the query that would falsify it, and the result. Changes tried in order with timestamps (also see `incident-response` → `references/incident-handbook.md`). Fixes proved only when the mechanism explains the exact onset time and the exact affected cohort.

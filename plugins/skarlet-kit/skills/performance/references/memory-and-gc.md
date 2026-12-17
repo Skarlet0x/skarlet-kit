@@ -28,6 +28,10 @@ Reference counting frees most objects the moment the last reference goes; a cycl
 - **Big data lives outside the object heap:** NumPy arrays and pandas frames allocate natively. Chained pandas operations copy; process in chunks (`chunksize=`, Arrow/Parquet row groups) or with columns selected at read time. `del` plus `gc.collect()` rarely lowers RSS, because pymalloc returns an arena to the OS only when it is completely empty.
 - **Pre-fork servers:** call `gc.freeze()` after imports and before forking, so collections in workers do not touch, and copy, the parent's shared pages.
 - **`sys.getsizeof` is shallow** and misses containers' contents and native buffers.
+- **Peak, not steady state, kills the process:** a NumPy expression like `a * b + c` on large arrays allocates a full-size temporary per operation, so the peak is several times the inputs. In-place operators (`a *= b`, `out=`) or NumExpr remove the temporaries (Gorelick ch6). `np.zeros`/`np.empty` pages count against RSS only once touched, so memory appears to grow later than the allocation.
+- **Boxed numbers:** a list of 100M ints holds 100M separate objects; `array.array` or a NumPy array stores them unboxed at 8 bytes each (Gorelick ch11).
+- **Generators save memory only if consumed once:** `itertools.tee` copies consumed one after the other buffer the whole stream; materialise once, or compute the aggregates in one pass *(derived)*.
+- **Descriptors and per-instance state:** a descriptor or class attribute that keeps per-instance data in a class-level dict keeps every instance alive; store it in `instance.__dict__` or a `WeakKeyDictionary` (Anaya ch6).
 - **Tools:** `tracemalloc` snapshots over repeated actions with `snapshot.compare_to(old, "lineno")`; `gc.get_referrers` or objgraph to find who keeps an object; memray for native and C-extension allocations.
 
 ## JavaScript and TypeScript (V8: Node, Chrome, Electron; similar in other engines)
@@ -64,6 +68,7 @@ Ownership plus `Drop` frees memory deterministically at the end of scope, with n
 | Rust process grows with stable request mix | dhat/heaptrack by allocation site; `Rc::strong_count` on suspect nodes | `Rc`/`Arc` cycle or never-ending task → `Weak` back-links, arena ids, task cancellation |
 | C crash far from the bug, or corrupted data | ASan build of the test suite | use-after-free, double free, overflow → fix ownership and the cleanup path |
 | `realloc` failure path leaks | grep `x = realloc(x,` | original block lost → temporary pointer |
+| Python/NumPy peak far above input size | `tracemalloc` peak or memray around the expression | full-size temporaries per operation → in-place operators, `out=`, chunking |
 
 ## Sources
 Python: `gc` module docs and What's New in Python 3.14 (docs.python.org). Node.js: CLI docs (`--max-old-space-size`, `--max-old-space-size-percentage`, `--max-semi-space-size`) and "Understanding and tuning memory" (nodejs.org). MDN, `using` statement; TypeScript 5.2 release notes. glibc manual, Memory Allocation Tunables; Clang AddressSanitizer docs (leak detection). SEI CERT C Coding Standard, MEM rules. The Rust Programming Language ch15 (smart pointers, reference cycles); `std::mem::forget` docs. Points not stated in those sources are *(derived)* from runtime behaviour.

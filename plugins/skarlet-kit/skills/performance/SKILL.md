@@ -14,6 +14,8 @@ Measure first, change one thing, measure again. Intuition about where time goes 
 | Where the time goes, bound classification, benchmark design, load tests, CI regression gates, local LLM benchmarks | `references/profiling-methodology.md` |
 | Which fix by layer and when it pays; counterfeit fixes | `references/performance-techniques.md` |
 | Memory and garbage collection in C, Python, JavaScript/TypeScript, Rust; heap limits in containers; leak sources per runtime | `references/memory-and-gc.md` |
+| Threads, processes, async, locks, races, deadlocks, blocked event loops, backpressure, parallelising a batch job | `concurrency` skill |
+| Accidental quadratic patterns per language, structure choice by access pattern, sort/search correctness traps | `references/complexity-traps.md` |
 | Step-by-step: slow page, benchmark, load test, budgets, A/B, compare versions, profile Python, local LLM | `references/playbooks.md` |
 
 ## The method
@@ -66,6 +68,7 @@ Micro-optimising a loop inside a request that waits 800 ms on a network call is 
 - **Budgets exist before building:** page LCP under 2.5 s, INP under 200 ms, CLS under 0.1 on a mid-range phone with a throttled network, not the developer machine; API p95 per endpoint, never the average, which hides the users who suffer; a bundle ceiling per route. Enforce in CI for hot paths with the threshold taken from measured noise, or the budget drifts. Bumping a budget needs a recorded reason.
 - **Optimisations** ship with a reference-equivalence test and a before/after benchmark including memory; faster with memory tripled is a regression.
 - **Caches** need an invalidation story and a measured hit rate before they ship, because a stale cache trades a correctness bug for a speed win. Memoise measured hot paths only; blanket `useMemo`/`useCallback` adds noise and hides the one place it matters.
+- **Complexity findings state n:** a quadratic pattern is a finding only when the collection is unbounded in production; name the assumed n and confirm with a scaling run at n, 2n, 4n (`references/complexity-traps.md`).
 - **Do not rewrite in a faster language** before confirming the slow part is the language.
 - **Percentile sample sizes** *(derived)*: p95 needs 100+ samples and p99 1,000+; with fewer, report the max and the count.
 - **Local-model benchmarks** report prompt-eval and generation tokens/s separately, cold vs warm, sustained rather than burst, with context length, quantisation and offload recorded.

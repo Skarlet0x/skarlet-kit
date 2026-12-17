@@ -58,6 +58,7 @@ Do less work > do it fewer times (batch, cache) > do it in parallel > do it clos
 - Per-runtime models, leak sources, heap limits and tools (C, Python, JavaScript/TypeScript, Rust): `memory-and-gc.md`.
 
 ## Concurrency and CPU work
+Mechanism choice, shared state and backpressure in depth: `concurrency` → `references/concurrency-models.md`.
 - Match mechanism to bound: I/O-bound -> async/threads; CPU-bound -> processes/native/vectorised (runtimes with a global lock do not speed up CPU threads); memory-bound -> reduce bytes, not threads.
 - Vectorise/batch per-item loops (avoid per-element interpreter work in hot paths); use native libraries before hand-tuning; check what the compiler/library already does before custom code (Fregly ch10); custom kernels or tricks only for confirmed bottlenecks, since each is permanent maintenance and may break on upgrade.
 - Bound concurrency and queue length; admission control (reject fast when busy) beats unbounded queueing (Fregly ch17). Retries: backoff with jitter, budget, circuit breaker; retry storms sustain overload (Kleppmann ch2).

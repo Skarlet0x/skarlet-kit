@@ -12,9 +12,10 @@ const PLUGIN = 'skarlet-kit';
 // Invariant: every directory under skills/ has exactly one entry here (test/skill-router.test.mjs enforces it).
 export const ROUTES = {
   'a11y-contrast': /\b(a11y|accessib\w*|wcag|contrast|screen ?reader|aria)\b/i,
-  'architecture-review': /\b(architect\w*|system design|service boundar\w*|microservice\w*|monolith|coupling|rfc|design doc)\b/i,
+  'architecture-review': /\b(architect\w*|system design|service boundar\w*|microservice\w*|monolith|coupling|rfc|design doc|graceful shutdown|sigterm|signal handl\w*|liveness|readiness|startup probe|exit codes?|pid 1|connection pool\w*)\b/i,
   'build-performance': /\b(slow (build|compile)|compile time|cmake|ninja|ccache|sccache|build (is )?slow|tsc .*slow)\b/i,
   'ci-cd': /\b(ci|cd|ci\/cd|pipeline\w*|github actions?|workflows?|ruleset\w*|branch protection|required checks?|status checks?|merge protections?|branch protections?|actionlint|deploy pipeline|staging)\b/i,
+  'concurrency': /\b(concurren\w*|paralleli[sz]\w*|parallelism|multi-?thread\w*|threading|thread[- ]?(pool|safe\w*|local)|(main|ui|background|worker) threads?|worker_threads|web workers?|race conditions?|data races?|racy|deadlock\w*|livelock\w*|mutex\w*|semaphores?|spinlock\w*|atomics|memory[_ ]order\w*|async\/await|async (fn|def|functions?)|asyncio|event loop|unawaited|floating promises?|unhandled (promise )?rejections?|promise\.(all|allsettled|race|any)|gil|free-?threaded|multiprocessing|process ?pool\w*|coroutines?|goroutines?|dispatchers\.(io|default|main)|tokio|rayon|spawn_blocking|structured concurrency|cancell?ation (token|safe\w*)|abortcontroller|abortsignal|backpressure|bounded queues?|lost updates?)\b/i,
   'data-quality': /\b(etl|elt|data pipeline\w*|warehouse|dbt|notebook\w*|data quality|reconcil\w*|numbers? (don'?t|do not) match|row counts?)\b/i,
   'database-design': /\b(schema|migration\w*|index(es|ing)?|postgres\w*|supabase|sql|query plan|foreign key|table design)\b/i,
   'debugging': /\b(bug|broken|fails?|failing|failed|error|crash\w*|flaky|intermittent\w*|regression|still broken|doesn'?t work|not working|root cause)\b/i,
@@ -27,11 +28,11 @@ export const ROUTES = {
   'i18n': /\b(i18n|l10n|locali[sz]\w*|internationali[sz]\w*|translat\w*|multilingual|plurali[sz]\w*)\b/i,
   'incident-response': /\b(incident|outage|prod(uction)? (is )?down|degraded|post-?mortem|on-?call|users? report\w*)\b/i,
   'llmops-eval': /\b(llm|prompt\w*|agent\w*|evals?|claude|openai|rag|tool use|token cost|model output)\b/i,
-  'maintainability-review': /\b(review|refactor\w*|clean ?up|code quality|dead code|maintainab\w*|tech debt|best (coding )?practices|readab\w*)\b/i,
+  'maintainability-review': /\b(review|refactor\w*|clean ?up|code quality|dead code|maintainab\w*|tech debt|best (coding )?practices|readab\w*|error handling|exception handling|result types?|newtypes?|branded types?|sum types?|exhaustive (match\w*|switch\w*|check\w*)|type safety|strict types|floating[- ]point|integer overflow|bigint|rounding|atomic (write|save|rename)|line endings|crlf)\b/i,
   'ml-systems': /\b(ml|machine learning|model training|train(ing)? a model|features? store|inference|serving|drift|classifier|embedding\w*)\b/i,
   'monitoring-alerting': /\b(monitor\w*|alert\w*|observab\w*|dashboard\w*|slo\w*|metrics?|logging|tracing|watcher|wächter)\b/i,
   'native-code-standards': /\b(c\+\+|cpp|python|\.py\b|raii|pybind|type hints?)\b/i,
-  'performance': /\b(slow|latency|performance|profil\w*|optimi[sz]\w*|p95|p99|throughput|memory leak|garbage collect\w*|out of memory|oom\w*|heap)\b/i,
+  'performance': /\b(slow|latency|performance|profil\w*|optimi[sz]\w*|p95|p99|throughput|memory leak|garbage collect\w*|out of memory|oom\w*|heap|quadratic|o\(n\^?2|big[- ]?o|time complexity|algorithmic complexity|data structures?)\b/i,
   'post-deploy-verify': /\b(just (deployed|shipped|released)|after (the )?deploy\w*|post-?deploy|smoke test\w*|is it live)\b/i,
   'privacy-consent': /\b(privacy|gdpr|dsgvo|consent|cookie\w*|personal data|pii|datenschutz|impressum|terms of service)\b/i,
   'project-bootstrap': /\b(new (repo|project)|bootstrap|scaffold\w*|set ?up (a |the )?repo|claude\.md|gitignore)\b/i,
@@ -39,7 +40,7 @@ export const ROUTES = {
   'security-gate': /\b(security|secrets?|credential\w*|token\w*|auth\w*|vulnerab\w*|injection|xss|csrf|ssrf|rls|permission\w*)\b/i,
   'ship-gate': /\b(ship|release|deploy\w*|publish|go live|cut a version|merge to main|production)\b/i,
   'systems-programming': /\b(serial|usb|syscall\w*|driver\w*|mmio|memory-mapped|real-?time|low-?latency|embedded|firmware)\b/i,
-  'tdd-loop': /\b(tests?|tdd|unit tests?|test coverage|regression tests?|snapshot\w*|fixture\w*)\b/i,
+  'testing': /\b(tests?|testing|tdd|unit tests?|test coverage|regression tests?|snapshot\w*|fixture\w*|e2e|end-to-end|playwright|cypress|flaky|golden (files?|tests?)|approval tests?|property-based|fuzz(ing|ers?)?|mutation test\w*|mutants?|mocks?|mocking|test doubles?)\b/i,
   'web-standards': /\b(seo|metadata|core web vitals|lcp|cls|bundle size|sitemap|robots\.txt|open ?graph|nextjs|next\.js)\b/i,
 };
 

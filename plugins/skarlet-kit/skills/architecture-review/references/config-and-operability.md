@@ -19,7 +19,7 @@ The deployment-shape rules that still matter when the design looks fine on paper
 ## Operability
 - Define the SLO before it is needed; the error budget turns "reliable enough?" into a number and lets it decide the trade-off.
 - A request id survives every service boundary; without it a multi-service failure is guesswork.
-- Health checks reflect real dependency state, not a hardcoded 200.
+- Health checks: readiness reflects whether this instance can serve, including instance-local dependencies; liveness checks only the process itself, because a dependency check there restarts the whole fleet on a database blip (`process-lifecycle.md`). A hardcoded 200 is neither.
 - Alert on symptoms users feel (latency, error rate, staleness), not causes (CPU); cause-based alerts page for things nobody noticed.
 - Quality goals state availability as a downtime budget per area (minutes per year), not "always up".
 
@@ -30,7 +30,7 @@ The deployment-shape rules that still matter when the design looks fine on paper
 | Upload, session or cache written to local disk | grep file writes outside temp; check what survives a redeploy | stateful process -> backing service |
 | App manages its own log files or rotation | grep log-file handlers | log to stdout, let the platform collect |
 | Different database engine or queue in dev vs prod | compare compose/dev config with deploy config | parity drift -> same engine locally |
-| Health endpoint returns 200 unconditionally | read the handler | no dependency check -> probe real dependencies |
+| Health endpoint returns 200 unconditionally | read the handler | no real check -> split readiness and liveness; readiness probes what this instance needs (`process-lifecycle.md`) |
 | No request id in logs of two services for one request | trace one request across logs | missing propagation -> add header and log field |
 | Alerts on CPU or memory only | read alert rules | cause-based paging -> alert on user-visible symptom |
 | One shared pool for all outbound calls | read client setup | no bulkhead -> pool per dependency |

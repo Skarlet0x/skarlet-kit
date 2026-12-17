@@ -73,6 +73,10 @@ Evidence rule: cross-module flags (leakage, repetition, pass-through, special-ge
 - Detect: functions with 2+ `uuid`/`string`/`number` params of different meaning; money as float; durations without unit in name.
 - Sev: H. Fix: NewType/branded type; cents integer or decimal; `Ms` suffix.
 
+### Escape hatch to silence a type error
+- Detect: diff adds `any`, `as` on external data, `!`, `@ts-ignore`, `# type: ignore` without a code, `cast(...)`, `unwrap()`; config loosens `strict` or adds a global ignore.
+- Sev: H. Fix: fix the type, or parse at the boundary (`type-driven-design.md`).
+
 ### Generic return / tuple soup
 - Detect: return annotations `Tuple[...]`, `Dict[str, Any]`, `any`, `object`, `(a, b, c)` destructured by position at callers.
 - Sev: N-H. Fix: dataclass/record/interface with named fields.
@@ -86,6 +90,10 @@ Evidence rule: cross-module flags (leakage, repetition, pass-through, special-ge
 ### Masked error the caller needed
 - Detect: `except Exception: return []/None/True`; `catch {}`; error logged then success toast; retry loop swallowing the last error.
 - Sev: W. Fix: narrow type, propagate, or return an explicit failure; keep masking only where the caller cannot act.
+
+### Floating promise or swallowed cancellation
+- Detect: un-awaited async call or `.then` without `.catch` (`@typescript-eslint/no-floating-promises`); `runCatching`/`catch (e: Exception)` inside Kotlin `suspend` code; Rust `spawn` whose `JoinHandle` is dropped.
+- Sev: W. Fix: await, or attach a handler that reports; rethrow `CancellationException`; join or supervise tasks (`error-handling.md`).
 
 ### Success reported without work
 - Detect (run it):
@@ -170,6 +178,9 @@ Also: handler with no awaited call; optimistic update with no rollback; validate
 - Catch blocks that catch a broader class than intended or rethrow nothing useful. Sev: H.
 - Off-by-one at boundaries: pagination, date ranges, batch windows. Detect: test the first, last and empty page or window. Sev: W.
 - Floating-point money; use a decimal type or integer cents (see raw primitives, section B). Sev: W.
+- Concurrency: shared state written from more than one thread or task with no named guard; check-then-act across an `await` or between two locked calls; a lock held across `await` or I/O; a spawned task, thread or promise with no owner (dropped `create_task` result, floating promise, `GlobalScope.launch`, dropped `JoinHandle`); an unbounded queue or uncapped `gather`/`Promise.all` fan-out; a catch-all that swallows cancellation. Detect: grep the diff for `create_task`, `launch`, `spawn`, `new Thread`, `Promise.all`, `gather` and new module-level mutable state; check each has an owner, a bound and a guard. Sev: W. Depth: `concurrency`.
+- Integer ids or amounts above 2^53 passed through `JSON.parse`/`Number()`; Rust arithmetic that wraps in release builds; NumPy fixed-width sums. Detect: id and amount types across the boundary. Sev: W (`language-traps.md`).
+- File saved by overwriting in place. Detect: `open(path, "w")`/`writeFile(path)` on user documents or state files. Sev: W. Fix: temp file, fsync, `os.replace`/rename (`language-traps.md`).
 - Timezone handling that works only in the author's zone. Detect: tests run under a non-local `TZ`; naive datetimes in stored data. Sev: W.
 
 ### Memory: growth nobody bounds, lifetimes nobody ends
@@ -195,6 +206,7 @@ Leaks pass every test and surface days later as a crash or an OOM kill. Per-runt
 5. Interface changes: leakage, overexposure, pass-through, doc contract.
 6. Error handling: masked, untested, caught-too-broad.
 6a. Memory: every new collection has a bound, every new listener, subscription, timer and task has its pair, large inputs stream (section F).
+6b. Concurrency: every new task has an owner, every shared write a guard, every fan-out a cap, every external wait a deadline (section F; `concurrency`).
 7. Names/types for new identifiers.
 8. Comments: markers, repeats, stale, interface docs.
 9. Output: group W then H then N, `file:line`, fix; state scope read.

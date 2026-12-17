@@ -12,6 +12,10 @@ Quality of design and code, plus comments: code that will be wrong later, or is 
 |---|---|
 | Is this design good: depth, hiding, layering, coupling vocabulary, error ladder, naming | `references/design-principles.md` |
 | What to flag, how to detect it, severity, fix (each section ends in Detect rows) | `references/red-flags.md` |
+| Error models per language, where to catch and translate, retryable vs permanent, failure-hiding in agent-written code | `references/error-handling.md` |
+| Illegal states, parsing at boundaries, newtypes and branded ids, sum types with exhaustive matching, strictness flags as a gate | `references/type-driven-design.md` |
+| Numbers and money, overflow, encodings, atomic writes, paths, case sensitivity, line endings, time pointers | `references/language-traps.md` |
+| Races, unowned tasks, locks, blocked event loops in a diff | `concurrency` skill |
 | Which comment, which format, which audience, selection policy | `references/comments.md` |
 | When and how to refactor, migrate patterns, track debt, delete dead code | `references/refactoring.md` |
 | Step-by-step: PR review, interface design, refactor, comments, simplify, dead code, naming, errors | `references/playbooks.md` |
@@ -48,6 +52,7 @@ Quality of design and code, plus comments: code that will be wrong later, or is 
 - **Error branches** are executed by a test or deleted. Masked errors need a stated reason the caller cannot act on them.
 - **Production signal:** new behaviour adds an event field or span, so the question "how will I know this works in production" has an answer.
 - **Memory by construction:** every new cache, map keyed by id, queue and buffer has a bound and eviction; every new listener, subscription, timer and task has a matching removal, cancel or join; input whose size the code does not control is streamed. These pass tests and fail days later, so review checks them explicitly (`references/red-flags.md` → Memory).
+- **Strict types and exhaustive matches:** TypeScript `strict` plus `noUncheckedIndexedAccess`, mypy or pyright strict, `clippy -D warnings`; no plausible `default`/`else`/`_` branch on the project's own enums or sealed types. An escape hatch added in a diff (`any`, `as`, `!`, `type: ignore`, `unwrap`) needs a stated reason, because agents reach for one when a type error blocks a run (`references/type-driven-design.md`).
 - **Optimisations** ship with a reference-equivalence test and a before/after benchmark including memory (see `performance`).
 - **Complexity:** cyclomatic complexity flagged at 10, target under 5 for new and generated code.
 - **Comments** follow `references/comments.md`. Project `Comments:` sets the style; when unset, match the surrounding code's comment density, naming and idiom, and apply `both` to new modules (native doc comments with contracts on public interfaces and module headers, one-line `Prefix: claim` breadcrumbs elsewhere). Precedence: user instruction, path-scoped rules, project setting, default. Never leave commented-out code or bare TODOs; update or delete every comment in the scope of changed code in the same diff, because wrong comments are the measured harm.

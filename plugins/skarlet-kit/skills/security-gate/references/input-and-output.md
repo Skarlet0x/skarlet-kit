@@ -133,6 +133,7 @@ Pay-per-use backends (functions, AI, SMS, email, image processing, storage egres
 | Counter in process memory in serverless/multi-instance | grep limiter store | ineffective -> shared atomic store |
 | Open redirect param (`next=`, `returnTo`) unvalidated | grep redirect with request value | phishing/OAuth leakage -> relative-only/allowlist |
 | `eval`, `Function(`, pickle/yaml.load/`unserialize` on request data | grep | RCE -> data-only parsers |
+| Regex with nested or overlapping quantifiers (`(a+)+`, `(.*a){n}`, `(\w+\s?)*`) applied to user input | grep patterns used on request data; check the engine: Python `re`, JS `RegExp`, Java, PCRE and .NET backtrack, while RE2, Go `regexp` and Rust `regex` run in linear time | ReDoS: one crafted string blocks a worker or the event loop -> bound input length first, rewrite the pattern, or use a linear-time engine or match timeout (Contieri 25.x) |
 | Verbose errors with stack/SQL in responses | trigger a 500; read body | info leak -> generic message + correlation id |
 | GraphQL with introspection/unbounded depth in prod | query `__schema`, nested query | DoS/recon -> limits, disable introspection |
 
