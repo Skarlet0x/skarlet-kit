@@ -116,7 +116,10 @@ Detail for each step lives in `pipelines.md`, `data-validation.md`, `analysis-an
 6. Reusable logic in tested module; notebook = narrative + calls.
 7. Restart-and-run-all; compare to previous output.
 8. Output generated from code with lineage line (as-of, filter, n, source).
+   - Inputs that cannot be committed (personal data, documents) are rebuilt from a committed id list: a versioned query renders with the list as a filter, refuses to write outside the ignored data folder when it carries a secret (salt, key), and fails on any unfilled placeholder. Placeholders inside SQL comments get filled too, so comments name parameters without the placeholder syntax.
+   - Run folders and input paths are arguments; the published runs are named once, in one paths module, as defaults.
+   - The README's commands are the ones the run manifests recorded, then run once to confirm; what a rerun cannot reproduce (labels that changed since, served model snapshots, a fixed grading date) is listed there.
 9. Sanity: reconcile headline to independent source; sensitivity check (drop outliers / alt window).
 **Mistakes:** pasted numbers; unseeded sampling; undeclared metric; "current" dimensions joined to history.
-**Done when:** fresh clone + one command reproduces report; lineage on every figure.
+**Done when:** a copy of `git ls-files` (no ignored data) passes the tests, with data-dependent tests skipping and saying why; with the inputs rebuilt, every published output regenerates byte-identical; lineage on every figure.
 **Sources:** Bruce ch1-4; Ameisen ch4; notebooks gates in `SKILL.md`.

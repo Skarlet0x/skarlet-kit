@@ -63,7 +63,11 @@ Schema, tests, meaning
 
 Notebooks, privacy
 - A quoted number comes from code that re-runs: restart-and-run-all, seeded randomness, pinned window, as-of date beside it; reused code moves to a tested module.
+- Published figures rerun from git plus documented read access, because a result only its author can regenerate cannot be checked. Commit the case or sample list (ids, strata, weights) and the query that rebuilds the inputs from it; every script behind a figure is versioned, none sits in an ignored data folder; regenerated outputs compare byte for byte with the committed ones (playbook 8).
+- One basis per figure: a number that appears in two documents is printed by a script, not retyped, because hand-copied figures drift onto different denominators.
 - Select needed columns; pseudonymize direct identifiers in analytics models; production-row samples and fixtures are real data; retention covers derived tables and extracts.
+- Inspect local data in an agent session by shape, keys, counts and lengths. Never print free-text columns (notes, comments, sources): they carry names, addresses and other identifiers even when the structured fields are pseudonymised, and printed values land in the transcript.
+- Internal ids in a committed list are fine for an internal repo and become personal data the day it goes public; say so in the README. Account numbers (billing, bank, tenant) stay out of docs that do not need them.
 
 ## Top pitfalls
 1. Merging upsert or bare insert in a retryable task.
