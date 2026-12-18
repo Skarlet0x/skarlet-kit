@@ -111,6 +111,16 @@ The same measurement pass found three *real* failures the eyeball review had mis
 
 ---
 
+## Performance failures multiply across rows, intervals, and payloads
+
+**What happened:** one catalogue page issued a separate staff-plan query for every rendered card—up to 50 requests instead of one batch. Global notification and inbox hooks added 18 polling requests per active minute, even when users were not looking at those surfaces. Catalogue queries selected every column, including a poster field allowed to grow to several megabytes. Hashed production assets were served with `max-age=0`, while the database had both missing foreign-key indexes and a redundant index already covered by a unique constraint.
+
+**The rule:** attach a multiplier to every performance check. Count requests for a full page, multiply polling cadence by active users, inspect the fields and bytes in list payloads, and verify cache headers on the deployed artifact. For the database, inspect live index definitions and query plans rather than adding indexes by reflex—the goal is the right index set, not the largest one.
+
+**The deployment check:** compare the live entry-asset filename with the build, confirm immutable caching only on fingerprinted assets, verify migrations in remote history, and smoke-test at least one deep route. A successful upload proves delivery, not that the intended version and cache policy are serving.
+
+---
+
 ## The honest inventory beats the aspirational plan
 
 **What happened:** one repo had a genuinely excellent 346-line tiered pre-launch checklist, a 502-line manual QA doc, and CI that replays every migration against a clean database on each PR. The other had a 242-line optimization plan where every single checkbox was unticked and had been for months.

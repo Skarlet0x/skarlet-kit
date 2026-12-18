@@ -35,6 +35,10 @@ Items marked 🔎 exist because a real audit of one of my own repos found that e
 - [ ] Destructive migrations (drop column, drop table, type narrowing) have a backup taken immediately before.
 - [ ] A rollback path exists for this migration, and you know what it is.
 - [ ] Database backups are running and you have restored one at least once.
+- [ ] 🔎 Every user-generated list query is explicitly bounded and server-side paginated. Do not rely on a REST row cap, and do not calculate totals client-side over a possibly truncated result.
+- [ ] 🔎 No query, RPC, signed-URL request, or edge-function call runs once per rendered row. Measure the request count for a representative full page; batch with a join, view, plural API, or `IN (...)` query.
+- [ ] 🔎 Foreign keys and columns used by filters, sorts, joins, and row-level policies have deliberate indexes. Check the live query plan, and remove redundant indexes already covered by a unique or composite index.
+- [ ] Serverless database access uses a pooler, with the pool sized against the database's real connection limit.
 - [ ] Rate limiting exists on anything that costs money (email sends, AI calls, SMS, file uploads).
 - [ ] CORS on edge/serverless functions is restricted to known origins, not `Access-Control-Allow-Origin: *`, on anything authenticated or side-effecting.
 
@@ -100,14 +104,22 @@ Items marked 🔎 exist because a real audit of one of my own repos found that e
 - [ ] Error monitoring is wired up and verified with a deliberate test error.
 - [ ] Error messages shown to users don't leak stack traces, SQL, or internal IDs.
 - [ ] Network failures and empty states are handled in the UI, not left as infinite spinners.
+- [ ] Loading states exist for every visible async surface. Skeletons match the final layout closely enough to avoid layout shift rather than acting as generic decoration.
 - [ ] Async race conditions reviewed: effects that set state after unmount, auth listeners that fire twice, double-submit on booking/payment forms.
 - [ ] Logging captures enough to debug an incident, without logging personal data or tokens.
 
 ## 9. Performance
 
 - [ ] Lighthouse run on the production build — Performance, Accessibility, Best Practices, SEO all reviewed.
-- [ ] Images compressed, served in a modern format, with explicit dimensions to avoid layout shift.
+- [ ] Images compressed, served in a modern format, with explicit dimensions to avoid layout shift; below-the-fold media uses native or equivalent lazy loading.
+- [ ] 🔎 Cache policy is deliberate by content class: fingerprinted assets are long-lived and immutable; HTML revalidates; reusable API responses and expensive server queries are cached only where freshness and authorization allow, with explicit invalidation; user-specific responses are private or not stored.
+- [ ] 🔎 Client query freshness and polling intervals are set deliberately. Multiply requests per minute by payload size and active users, and confirm background tabs do not keep hammering the backend.
+- [ ] 🔎 List and API responses select only required fields. Large blobs and private fields stay out of catalogue responses, and compressible responses use transport compression.
+- [ ] Input-driven requests are debounced and superseded requests are cancelled or ignored, so stale responses cannot overwrite newer results.
 - [ ] Routes are code-split; the initial bundle isn't shipping the whole app.
+- [ ] Production JavaScript and CSS are minified; non-critical scripts are deferred or loaded after the primary content.
+- [ ] Static assets are served through the deployment platform's CDN. Add load balancing only when measured origin capacity or availability requirements justify it.
+- [ ] Measured render hot paths have been profiled for avoidable re-renders; memoization is applied only where the profiler shows a meaningful cost.
 - [ ] Fonts preloaded or using `font-display: swap`.
 - [ ] Tested on a throttled connection and on a real mobile device.
 

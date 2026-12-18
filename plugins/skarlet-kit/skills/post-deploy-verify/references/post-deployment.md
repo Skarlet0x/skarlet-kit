@@ -7,7 +7,7 @@ Items carry the kit's phase tags - `[internal]`, `[beta]`, `[public]` - blocking
 ## 1. First Five Minutes — Smoke Test
 
 - [ ] `[internal]` Production URL loads over HTTPS with no certificate warning.
-- [ ] `[internal]` Hard refresh with cache disabled — confirm you're seeing the new build, not a cached one.
+- [ ] `[internal]` Hard refresh with cache disabled and compare the deployed version, build hash, or entry-asset filename with the artifact just built.
 - [ ] Browser console on the live site: no red errors, no failed requests, no CSP violations.
 - [ ] Primary user journey works end-to-end against production (signup → core action → confirmation).
 - [ ] Login, logout, and password reset work against the production auth provider.
@@ -72,12 +72,22 @@ The section most often skipped, and the one regulators actually look at. All of 
 
 ## 8. Data & Cost Sanity
 
+- [ ] Every release migration appears in the production migration history and reached its intended final state; spot-check new constraints or indexes rather than trusting CLI exit code alone.
 - [ ] New rows are being written with the expected shape — spot-check a record created after the deploy.
 - [ ] No runaway usage: API call volume, AI token spend, email sends, storage growth, all compared against yesterday.
 - [ ] Rate limits are holding; nothing is being hammered by a retry loop.
 - [ ] A backup has run since the deploy.
 
-## 9. Within 24–48 Hours
+## 9. Performance & Cache Sanity
+
+- [ ] Compare production Lighthouse/Core Web Vitals and route bundle sizes with the pre-deploy baseline; investigate regressions rather than accepting a green build alone.
+- [ ] Load a representative full list with the Network panel open. Request count stays roughly constant as rows grow—no query, RPC, or edge-function request per card.
+- [ ] Inspect response headers: fingerprinted assets are long-lived and immutable, HTML revalidates, and authenticated/user-specific responses are not publicly cached.
+- [ ] Compressible API and asset responses have the expected `Content-Encoding`; catalogue responses omit unused large fields and blobs.
+- [ ] Observe notification, inbox, and other polling for at least one full interval, including with the tab hidden. The cadence and payload match the intended budget and no retry loop appears.
+- [ ] Below-the-fold images are lazy-loaded, non-critical scripts do not block initial rendering, and CDN responses are serving the newly deployed assets rather than a mixed old/new build.
+
+## 10. Within 24–48 Hours
 
 - [ ] Review the first day of real sessions or error reports for patterns.
 - [ ] Confirm no regression in the core metric (signups, activations, bookings, conversions).
