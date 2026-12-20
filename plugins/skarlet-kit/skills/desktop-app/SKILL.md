@@ -107,6 +107,7 @@ GUI tests are slow and brittle; structure the app so you barely need them.
 - Golden-file tests for exports, comparing against a checked-in reference.
 - Smoke-test the GUI only: it launches, the main window appears, the primary flow completes.
 - **Test the frozen build, not only the source tree.** Frozen builds break on dynamic imports, resource paths and missing data files — every time, and only when frozen. See `ship-gate`.
+- Two more failures appear only in the frozen Python build: an app that uses `multiprocessing` without `freeze_support()` keeps opening itself, and a windowed app has no `sys.stdout`, so a stray `print` or console log handler raises (`concurrency` → `references/per-language.md`).
 
 ## Dependencies and reproducibility
 

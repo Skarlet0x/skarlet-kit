@@ -50,6 +50,8 @@ Android has a hardware back gesture that the web has no equivalent for, and gett
 - **Every permission in the merged manifest is one you can justify**, including ones a plugin pulled in transitively. Unused permissions get apps rejected and frighten users at the install prompt.
 - Permission requests happen at the moment of use, with a rationale — never all at first launch.
 - Data passed across the bridge is validated on the native side. The WebView is the least trusted part of the app.
+- Large files cross the bridge as a path, not as base64, and a long plugin call does its work on its own thread: all plugin calls share one, so a slow one blocks the rest (`performance` → `references/compiled-hot-paths.md`).
+- Plugins that ship `.so` files support 16 KB memory pages (`android-kotlin.md`, Store).
 - Storage: `Preferences` for small values; never `localStorage` for anything that must survive, because the WebView can clear it.
 - Secure values go in the Android Keystore, not in web storage.
 

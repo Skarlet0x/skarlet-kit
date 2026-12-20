@@ -1,6 +1,6 @@
 ---
 name: ci-cd
-description: CI/CD and release design: designing, choosing, brainstorming or reviewing pipelines, GitHub Actions, branch protection and rulesets, rollout strategies (rolling, blue-green, canary, progressive delivery, ring, shadow, A/B), feature flags and kill switches, zero-downtime migrations (expand/contract, backfills), staged mobile releases, forced updates, desktop auto-update and signing, rollback, hotfixes, flaky tests, slow or noisy CI, CI secrets and supply chain, an agent that fixes failed CI automatically, or a pull request that shows no checks.
+description: CI/CD and release design: designing, choosing, brainstorming or reviewing pipelines, GitHub Actions, branch protection and rulesets, rollout strategies (rolling, blue-green, canary, progressive delivery, ring, shadow, A/B), feature flags and kill switches, zero-downtime migrations (expand/contract, backfills), staged mobile releases, forced updates, desktop auto-update and signing, rollback, hotfixes, flaky tests, slow or noisy CI, Dockerfiles and compose, CI secrets and supply chain, an agent that fixes failed CI automatically, or a pull request that shows no checks.
 ---
 
 # CI/CD
@@ -15,6 +15,7 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 | Any schema, API or queue-format change; backfills; irreversible steps; client version skew | `references/schema-and-data-rollout.md` |
 | Store rollout, forced update, desktop updater, signing | `references/mobile-and-desktop-release.md` |
 | Step-by-step recipes (CI setup, canary, flag, migration, mobile, desktop, rollback, prompt/model release, hotfix) | `references/playbooks.md` |
+| Whether a project needs a container; Dockerfile, compose for local databases, Windows hosts, agent sandbox | `references/containers.md` |
 | Post-release verification | `post-deploy-verify` |
 
 ## Intake

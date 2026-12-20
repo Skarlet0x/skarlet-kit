@@ -137,7 +137,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 | Skill | Fires when |
 |---|---|
 | `git-workflow` | committing, branching, merging, tagging, undoing |
-| `ci-cd` | pipelines, branching, staging, "CI keeps failing", automated CI fixers, "no checks" |
+| `ci-cd` | pipelines, branching, staging, "CI keeps failing", automated CI fixers, "no checks", Dockerfiles and compose |
 | `monitoring-alerting` | metrics, traces, SLOs, alert design, drift |
 
 ### Setup

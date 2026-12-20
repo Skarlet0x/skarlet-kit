@@ -30,7 +30,7 @@ The mistakes here are mechanical and repetitive, which makes them easy to check 
 - **Check every return value.** `read`, `write`, `ioctl`, `open`, `close` — all of them.
 - **`read` and `write` return short.** A 512-byte `write` may write 100 bytes. Loop until complete or the error is real. Assuming a full transfer is the most common bug in this whole category.
 - **`EINTR` means retry**, not fail. Any blocking call can be interrupted by a signal.
-- `EAGAIN`/`EWOULDBLOCK` on a non-blocking fd means "nothing right now", not an error.
+- `EAGAIN`/`EWOULDBLOCK` on a non-blocking fd means "nothing right now", not an error. Readiness vs completion I/O (epoll, io_uring, IOCP), buffer lifetimes and files: `concurrency` → `references/async-and-cancellation.md`.
 - Capture `errno` immediately — the next library call will clobber it.
 - Close every descriptor on every path; leaks end as `EMFILE` in a long-running process. RAII or `finally`.
 - `O_CLOEXEC` when opening, so descriptors do not leak into child processes.

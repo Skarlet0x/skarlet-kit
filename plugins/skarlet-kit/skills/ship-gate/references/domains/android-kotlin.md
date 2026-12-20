@@ -5,6 +5,7 @@
 - Keystore and passwords are not in the repo. Check `git log --all --full-history -- '*.keystore' '*.jks'`.
 - `versionCode` incremented. Play rejects a duplicate, usually after the slow upload.
 - `minifyEnabled` and `shrinkResources` on for release, and the app actually tested in that build — ProGuard/R8 breaks reflection-based code, and only in release.
+- R8 optimises: no `proguard-android.txt` (it turns optimisation off) and no leftover full-mode opt-out. A Baseline Profile ships with the release when cold start or scrolling matters (`performance` → `references/compiled-hot-paths.md`).
 - Mapping file retained for this version, or crash reports arrive unreadable.
 
 ## Permissions and privacy
@@ -21,4 +22,5 @@
 
 ## Store
 - Screenshots current for this version.
+- Native libraries, including those inside plugins and SDKs, support 16 KB memory pages (`zipalign -c -P 16 -v 4`). Play blocks updates to apps targeting API 35 or higher without it from 1 February 2027 (details: `performance` → `references/compiled-hot-paths.md`).
 - Target API level meets the current Play requirement — this deadline moves annually and blocks updates when missed.

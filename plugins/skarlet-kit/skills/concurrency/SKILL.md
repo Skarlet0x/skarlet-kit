@@ -1,6 +1,6 @@
 ---
 name: concurrency
-description: Concurrency and parallelism: threads, processes, async/await, event loops, locks, atomics, race conditions, deadlocks, cancellation, timeouts and backpressure. Use when writing or reviewing code that runs work at the same time; choosing threads, processes or async; debugging a hang, deadlock, race, lost update or blocked event loop; the GIL or free-threaded Python, asyncio, promises, worker threads, tokio or coroutines; or making a slow batch job parallel.
+description: Concurrency and parallelism: threads, processes, async/await, asynchronous I/O, event loops, locks, atomics, race conditions, deadlocks, cancellation, timeouts and backpressure. Use when writing or reviewing code that runs work at the same time; choosing threads, processes or async; debugging a hang, deadlock, race, lost update or blocked event loop; the GIL or free-threaded Python, asyncio, promises, worker threads, tokio or coroutines; or making a slow batch job parallel.
 ---
 
 # Concurrency
@@ -11,7 +11,7 @@ Concurrency is a correctness problem first and a speed problem second. The cost 
 | Working on | Read |
 |---|---|
 | Threads vs processes vs async vs data parallelism; pool sizing; shared-state cost ladder; locks; backpressure and bounded queues | `references/concurrency-models.md` |
-| Event loops, blocking the loop, structured concurrency, cancellation, timeouts and deadlines, holding task references, errors in background tasks | `references/async-and-cancellation.md` |
+| Event loops, blocking the loop, asynchronous I/O underneath (epoll, io_uring, IOCP, async file reads), structured concurrency, cancellation, timeouts and deadlines, holding task references, errors in background tasks | `references/async-and-cancellation.md` |
 | C and C++, Python (GIL, free-threaded build, multiprocessing, asyncio), JavaScript/TypeScript, Rust (Send/Sync, tokio), Kotlin coroutines | `references/per-language.md` |
 | Step-by-step: deadlock or hang, race or lost update, blocked event loop, queue collapse, parallelising a batch job | `references/playbooks.md` |
 

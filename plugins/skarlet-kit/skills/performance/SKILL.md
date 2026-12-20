@@ -1,6 +1,6 @@
 ---
 name: performance
-description: Finding, measuring and fixing what is slow, at any layer. Use when designing, choosing, brainstorming or reviewing anything about speed, latency, throughput, memory, memory leaks, garbage collection, heap limits, load tests, benchmarks, profiling, percentiles (p95/p99), A/B tests, regressions, performance budgets, caching, payload size, main-thread work, or local LLM tokens/s. Also when comparing two numbers or versions, deciding whether a difference is real, or asked "why is it slow" or "make it faster".
+description: Finding, measuring and fixing what is slow, at any layer. Use when designing, choosing, brainstorming or reviewing anything about speed, latency, throughput, memory, memory leaks, garbage collection, heap limits, load tests, benchmarks, profiling, percentiles (p95/p99), A/B tests, regressions, performance budgets, caching, prefetching, payload size, main-thread work, or local LLM tokens/s. Also when comparing two numbers or versions, deciding whether a difference is real, or asked "why is it slow" or "make it faster".
 ---
 
 # Performance and measurement
@@ -12,13 +12,15 @@ Measure first, change one thing, measure again. Intuition about where time goes 
 |---|---|
 | Which number to report, sample size, percentiles, is a difference real, A/B tests | `references/comparing-numbers.md` |
 | Where the time goes, bound classification, benchmark design, load tests, CI regression gates, local LLM benchmarks | `references/profiling-methodology.md` |
-| Which fix by layer and when it pays; counterfeit fixes | `references/performance-techniques.md` |
+| Which fix by layer and when it pays; caching, prefetching and warm-up; counterfeit fixes | `references/performance-techniques.md` |
 | Memory and garbage collection in C, Python, JavaScript/TypeScript, Rust; heap limits in containers; leak sources per runtime | `references/memory-and-gc.md` |
+| Compiled and native code for a hot path: Cython, Numba, PyO3, WebAssembly, Node addons, Rust and C/C++ build settings, SIMD, NDK; shipping it | `references/compiled-hot-paths.md` |
 | Threads, processes, async, locks, races, deadlocks, blocked event loops, backpressure, parallelising a batch job | `concurrency` skill |
 | Accidental quadratic patterns per language, structure choice by access pattern, sort/search correctness traps | `references/complexity-traps.md` |
 | Step-by-step: slow page, benchmark, load test, budgets, A/B, compare versions, profile Python, local LLM | `references/playbooks.md` |
 
 ## The method
+Make it work, make it right, make it fast (Gorelick ch1). Writing code is cheap for an agent, so the first two are one step: the first version comes with its tests and efficient defaults *(derived)*. Speed stays a step of its own, because the hot path is only known once something runs and can be profiled, and those tests are what prove the faster version still correct. A hot path without tests gets them before it is optimised.
 1. Reproduce the slowness with a specific, repeatable action and a number: "6 s to first render with 400 ledger rows", not "the dashboard is slow".
 2. Profile; do not skip to a theory (browser performance panel, flame graph, `EXPLAIN ANALYZE`, `cProfile`).
 3. Take the biggest contributor. Optimising a 5% cost to zero is invisible; a 60% cost halved is the win.

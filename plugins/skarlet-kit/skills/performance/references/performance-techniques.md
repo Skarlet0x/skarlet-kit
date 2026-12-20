@@ -33,6 +33,27 @@ Do less work > do it fewer times (batch, cache) > do it in parallel > do it clos
 - Memoisation: only measured hot pure functions; hooks-style memo has its own cost.
 - Verify: hit ratio, p95 hit vs miss, staleness incidents = 0, cold start acceptable.
 
+### Preemptive caching: fill before the request
+Loading before anyone asks removes the miss from the request path and pays for it with extra backend work; an entry nobody reads is pure cost. Filling on demand is the baseline, and each strategy below needs a measured reason to replace it.
+
+| Strategy | Fits | Main risk |
+|---|---|---|
+| Serve stale, refresh in the background (`stale-while-revalidate`, soft TTL) | hot keys, bounded staleness acceptable | the reader who triggers the refresh sees the old value; without a hard TTL a rarely read key can be very old |
+| Refresh ahead on a schedule | a small, known set of hot keys that are expensive to compute | refreshes keys nobody reads; every instance refreshes at once |
+| Warm at startup or deploy | the hot set is known and the first users must not pay | the warm-up floods the store it protects and slows scale-out |
+| Prefetch the predicted next item (next page, hover, sequential read) | the next step is likely and cheap to load | wasted loads, mobile data, useful entries evicted |
+| Precompute on write (materialised view, fan-out) | reads far exceed writes, finite set of outputs | cost moves to writes; needs rebuild and reconciliation (`architecture-review` → `references/side-effects-and-derived-data.md`) |
+
+- **Decide on the use rate:** the share of prefetched entries read before they expire. At a use rate p, each useful hit costs 1/p backend loads, so 20% means five loads per hit. Compare that load with the p95 saved on the request path *(derived)*.
+- **Two TTLs:** past the soft TTL refresh in the background; serve the existing value until the hard TTL when the refresh fails, so a dependency outage does not become yours (AWS Builders' Library). HTTP has the same pair in `stale-while-revalidate` and `stale-if-error` (RFC 5861). Some libraries refresh only when the key is queried (example: Caffeine `refreshAfterWrite`), so keep a hard expiry beside it.
+- **Background loads yield to users** *(derived)*: their own concurrency cap, lower priority than live requests, dropped rather than queued or retried under load, cancelled when the user moves on. A live request for a key already being prefetched joins that load instead of starting a second one.
+- **One refresher per key:** single-flight across instances (a lock or a scheduled owner) and jittered expiry, or a fleet refreshes the same keys together.
+- **Separate space:** cap prefetched entries so a wrong prediction cannot evict entries that are being read *(derived)*.
+- **Only safe reads:** prefetching a URL that signs out, consumes a one-time token or counts a view performs that action. Use the same cache key as the real request, user and tenant included, and authorise again when the value is served.
+- **Cold cache is a capacity question:** decide whether the service survives its expected load with an empty cache. If it does not, the cache is part of its capacity: add load to new instances slowly, shed excess, and load-test with the cache empty (Google SRE Book, "Addressing Cascading Failures").
+- **Browser:** `rel=preload` for what the current page needs soon, `rel=prefetch` for the likely next navigation. Speculation Rules can prerender a whole page but are not Baseline, so treat them as an enhancement. Skip prefetching when `Save-Data` or `navigator.connection.saveData` is set. Client query caches: `frontend-data-layer` → `references/client-data-strategies.md`.
+- Verify: use rate, backend requests per second before and after, p95 of the first request after expiry and after a deploy.
+
 ## Payload and assets
 - Images: right size per viewport (srcset), modern format, explicit dimensions (no layout shift), lazy-load below fold, never ship original camera files.
 - JS/CSS: code-split by route, tree-shake, remove unused dependencies, defer non-critical; budget per route in CI; inspect bundle composition before optimising code.
@@ -90,6 +111,10 @@ Memoise everything; cache with no invalidation; micro-optimise inside an I/O-dom
 | Client/session created inside request handler or loop | grep constructors for HTTP/DB clients in hot path | per-call setup cost -> module-level/pool |
 | Cache without TTL/size/invalidation | grep cache objects, maps used as caches | unbounded memory + staleness -> bounds, key, invalidation |
 | Cache key lacks user/tenant for personalised output | review key construction | data leak risk -> include identity or do not cache |
+| Latency spike at a fixed interval or right after a deploy | p95 over time against TTL and deploy times; miss rate at the spike | hot keys expire together or start cold -> background refresh with jitter, warm the known hot set, ramp traffic |
+| Backend load rises after adding prefetch, p95 barely moves | prefetched entries read before expiry / entries prefetched | low use rate -> prefetch on stronger intent, or remove it |
+| Warm-up overloads the database on deploy or scale-out | store load and connection count at instance start | uncapped warm-up on every instance -> cap concurrency, one owner, smaller hot set |
+| User signed out, token spent or view counted without a click | requests carrying `Sec-Purpose: prefetch`; list prefetched URLs | prefetch of a URL with side effects -> exclude it, make the action a POST |
 | `useMemo`/`memo` blanket usage, no profiler evidence | grep count vs profiler traces | counterfeit fix -> remove, memo hot spots only |
 | Large image or unsized `<img>` | grep img tags missing width/height/srcset; asset sizes | oversize/CLS -> resize, modern format, dimensions |
 | One bundle for every route; large dependency for tiny use | bundle analyser output | missing splitting -> lazy routes, lighter dependency |
@@ -102,4 +127,4 @@ Memoise everything; cache with no invalidation; micro-optimise inside an I/O-dom
 | Edge function far from database region | deployment region config vs DB region | RTT per query -> colocate or batch |
 
 ## Further depth
-Kleppmann ch2 (derived data, fan-out, tail), ch3-4 (storage/indexes). Fregly ch5 (pipelines, overlap), ch13 (profile -> mitigation map), ch16 (inference app-level). Huyen ch9 (caching, batching, latency), ch10 (caches, routers).
+Kleppmann ch2 (derived data, fan-out, tail), ch3-4 (storage/indexes). Fregly ch5 (pipelines, overlap), ch13 (profile -> mitigation map), ch16 (inference app-level). Huyen ch9 (caching, batching, latency), ch10 (caches, routers). Preemptive caching: RFC 5861; AWS Builders' Library "Caching challenges and strategies"; Google SRE Book ch. "Addressing Cascading Failures"; Caffeine wiki "Refresh"; MDN `rel=preload`, `rel=prefetch`, Speculation Rules API, `Save-Data`.

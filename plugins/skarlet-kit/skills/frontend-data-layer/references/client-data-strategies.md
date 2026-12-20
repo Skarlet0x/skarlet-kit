@@ -45,7 +45,7 @@ Derive rather than store: two pieces of state that must agree will eventually di
 - Infinite scroll: cap pages in memory, virtualise rows; refetch of infinite list reloads every page sequentially, so reset to page 1 or cap.
 - Bound every server response; avoid exact total counts on large tables ("10+").
 ### Prefetch/persist
-- Prefetch on intent (hover/focus/route start), not everything on load. Seed detail from list row as placeholder flagged incomplete.
+- Prefetch on intent (hover/focus/route start), not everything on load; use rate, caps and side-effect rules in `performance` → `references/performance-techniques.md` (Preemptive caching). Seed detail from list row as placeholder flagged incomplete.
 - Persisted cache: version it, drop on app upgrade/schema change, no PII beyond device-protected storage.
 
 ## Mutations
