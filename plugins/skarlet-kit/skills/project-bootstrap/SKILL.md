@@ -65,6 +65,7 @@ An agent is a different *actor*: its own tool list, sometimes its own model, inv
    - `.env` and credentials gitignored **and not already tracked**: `git ls-files | grep -Ei 'env|\.pem$|key|keystore'`. A gitignore entry does nothing for an already-committed file.
    - `.env.example` documents every required variable without real values.
    - Lockfile committed.
+   - Operating system packages the project needs are written down where a machine can use them: a Dockerfile or dev container when it deploys as a service or needs such packages, none otherwise (`ci-cd` → `references/containers.md`).
    - A `README` that says what the project is and how to run it.
    - If `.claude/settings.local.json` exists, it's gitignored — same reasoning as `.env`, and same check for whether it's already tracked.
    - `CLAUDE.local.md` gitignored; no `.md` outside the location rule's allow-list; no `.github/` copy shadowing a `docs/` health file; `docs/` not the Pages source.

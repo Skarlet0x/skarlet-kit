@@ -3,7 +3,7 @@
 E2E by default works only when the stack it runs on is local, reset between tests, and cut off from everything the repository does not control. Google's flake data shows flakiness rising with test size (Micco 2016; Listfield 2017), so these rules carry the default. Flaky-test quarantine and pipeline tiers are in `ci-cd` → `references/ci-pipelines.md`; this file covers the stack itself.
 
 ## Real dependencies, local
-- Run the real stores (database, cache, queue, object storage) in containers or the vendor's local stack, from a versioned compose file or Testcontainers, started by one command that a fresh clone can run.
+- Run the real stores (database, cache, queue, object storage) in containers or the vendor's local stack, from a versioned compose file or Testcontainers, started by one command that a fresh clone can run. Compose readiness, port binding and volumes: `ci-cd` → `references/containers.md`.
 - Start them once per suite, not per test; reset state between tests. Restarting containers per test is the usual reason a hermetic suite is too slow to keep.
 - **Reset options, fastest first** *(derived; measure on the project)*: a per-test transaction rolled back at the end (only when the app under test uses the same connection, which E2E through a server usually does not); a per-worker database cloned from a migrated, seeded template (`CREATE DATABASE … TEMPLATE …` in Postgres-style stores); `TRUNCATE … RESTART IDENTITY CASCADE` of the touched tables; a cache `FLUSHDB` per worker database index.
 - Migrations run on the stack the same way they run in deployment, so the E2E run also proves the migration path.

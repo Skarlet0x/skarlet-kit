@@ -12,7 +12,7 @@ Below are the rules that prevent defects. For **design and readability** — API
 - `references/python-idioms.md`
 - `references/cpp-idioms.md`
 
-Memory and garbage collection beyond C++ ownership (C, Python's collector, leaks, allocator fragmentation): `performance` → `references/memory-and-gc.md`.
+Memory and garbage collection beyond C++ ownership (C, Python's collector, leaks, allocator fragmentation): `performance` → `references/memory-and-gc.md`. Build settings for speed, SIMD, Cython, Numba and bindings: `performance` → `references/compiled-hot-paths.md`.
 
 Read one of those whenever the task is "make this cleaner" rather than "make this correct".
 

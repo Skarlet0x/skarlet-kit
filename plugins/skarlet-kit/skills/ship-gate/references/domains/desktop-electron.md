@@ -19,5 +19,7 @@
 
 ## Runtime
 - Launch tested on a clean machine without your toolchain installed.
+- Electron with native modules: rebuilt for this Electron version, `.node` files unpacked from the asar, and the feature that uses them opened in the packaged app.
+- Tauri: commands that do real work are `async`; the others run on the main thread and freeze the window.
 - Works on the oldest OS version you claim.
 - Multiple instances, and multi-monitor with mixed DPI, both behave.

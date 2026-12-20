@@ -19,7 +19,7 @@ Ask in this order:
 
 **Verify a model-suggested package exists and is reputable before adding it.** Models invent plausible package names, and attackers register those names (package hallucination, Wilson ch. 6). Look the name up in the registry, check the publisher, creation date, download history and repository link, and compare it against the library you meant. Do this for every package a model proposes, including your own suggestions in an agent session, because a nonexistent name that installs is a squatted one.
 
-**Check for an install script.** A `postinstall` runs arbitrary code on every machine that builds the repo, CI included. That is not a reason to refuse the package, but it is a reason to look.
+**Check for an install script.** A `postinstall` runs arbitrary code on every machine that builds the repo, CI included. That is not a reason to refuse the package, but it is a reason to look. npm 12 skips dependency install scripts until they are approved (`npm install-scripts ls`, then `approve <package>`) and only warns, so a package that builds or downloads a binary on install can be silently incomplete. Approve by name, after reading the script.
 
 ## Lockfiles
 
@@ -27,6 +27,8 @@ Ask in this order:
 - CI installs from the lockfile in frozen mode (`npm ci`, `uv sync --frozen`, `poetry install --sync`), so a build never silently resolves something new.
 - **Review the lockfile diff.** A one-line manifest change that alters four hundred lockfile lines deserves a look; that is where a compromised transitive package arrives.
 - Change the manifest and regenerate rather than hand-editing a lockfile, because a hand edit drifts from what the resolver would produce.
+- **Platform-specific packages:** npm lockfiles written on one system can omit the optional binaries of another (npm/cli issue 4828). "Cannot find module …-linux-x64…" in CI means regenerate the lockfile from scratch and check that it lists every target platform.
+- **A missing prebuilt binary becomes a source build** that needs a compiler, usually right after a new Python or Node release. Check that wheels or prebuilds exist for your platform and version before upgrading the runtime.
 - One package manager per project. Two lockfiles means two different dependency graphs and a bug nobody can reproduce.
 
 ## Version ranges

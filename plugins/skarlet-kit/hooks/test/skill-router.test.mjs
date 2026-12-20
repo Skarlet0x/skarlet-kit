@@ -23,6 +23,87 @@ test('routes typical requests to the expected skills', () => {
   assert.ok(matchSkills('we are about to deploy to production').includes('ship-gate'));
 });
 
+test('routes caching and prefetching requests to performance', () => {
+  for (const prompt of [
+    'add preemptive caching for the dashboard',
+    'add a cache in front of this endpoint',
+    'prefetch the next page of results',
+    'warm the cache after deploy',
+    'use stale-while-revalidate here',
+    'preload the next image in the gallery',
+  ]) {
+    assert.ok(matchSkills(prompt).includes('performance'), prompt);
+  }
+});
+
+test('routes async I/O requests to concurrency', () => {
+  for (const prompt of [
+    'use asynchronous I/O for the file loader',
+    'asynchronous\nI/O in the importer',
+    'use non-blocking sockets here',
+    'switch this to io_uring',
+    'make the file reads async',
+  ]) {
+    assert.ok(matchSkills(prompt).includes('concurrency'), prompt);
+  }
+});
+
+test('routes compiled hot path requests to performance', () => {
+  for (const prompt of [
+    'speed this up with cython',
+    'use numba here',
+    'bind this rust crate with pyo3',
+    'port the parser to WebAssembly',
+    'write a napi addon for the decoder',
+    'use SIMD in the inner loop',
+    'move the filter to the NDK',
+  ]) {
+    assert.ok(matchSkills(prompt).includes('performance'), prompt);
+  }
+});
+
+test('routes parallel runtime requests to concurrency', () => {
+  for (const prompt of [
+    'the OpenMP loop gives different results',
+    'BrokenProcessPool after an hour',
+    'do we need freeze_support in the exe',
+    'replace iter with par_iter',
+  ]) {
+    assert.ok(matchSkills(prompt).includes('concurrency'), prompt);
+  }
+});
+
+test('routes container requests to ci-cd', () => {
+  for (const prompt of [
+    'write a Dockerfile for the api',
+    'dockerize this service',
+    'set up docker compose with postgres and redis',
+    'containerise the worker',
+    'add a devcontainer',
+  ]) {
+    assert.ok(matchSkills(prompt).includes('ci-cd'), prompt);
+  }
+});
+
+test('container patterns do not match lookalikes', () => {
+  for (const prompt of ['center the card container', 'a Jetpack Compose list item', 'compose an email to the team']) {
+    assert.ok(!matchSkills(prompt).includes('ci-cd'), prompt);
+  }
+});
+
+test('compiled code patterns do not match lookalikes', () => {
+  for (const prompt of ['rename the numbat label', 'swasmi is a typo', 'fix the typo in the jnines file']) {
+    assert.ok(!matchSkills(prompt).includes('performance'), prompt);
+  }
+});
+
+test('caching and async patterns do not match lookalikes', () => {
+  assert.ok(!matchSkills('delete the __pycache__ folders').includes('performance'));
+  assert.ok(!matchSkills('expose this API in the electron preload script').includes('performance'));
+  assert.ok(!matchSkills('make the lint job non-blocking').includes('concurrency'));
+  assert.ok(!matchSkills('write the summary asynchronously to the team').includes('concurrency'));
+});
+
 test('stays quiet on short or unrelated prompts', () => {
   assert.deepEqual(matchSkills('ok'), []);
   assert.deepEqual(matchSkills('thanks, that looks good to me'), []);

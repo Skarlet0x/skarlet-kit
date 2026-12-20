@@ -7,6 +7,8 @@ For Electron and Tauri, use `desktop-electron.md` instead.
 - Built on a clean machine, or in a container, without your development toolchain present. "Works on my machine" is the entire failure mode of desktop distribution.
 - Every runtime dependency is bundled or declared. Check with `ldd` (Linux), `otool -L` (macOS), or Dependency Walker / `dumpbin /dependents` (Windows). A missing MSVC redistributable or `libstdc++` version is the most common first-launch crash.
 - Python: pinned interpreter version, and the frozen build (PyInstaller / Nuitka / briefcase) tested rather than the `python -m` run. Frozen builds break on dynamic imports, `__file__` paths, and data files — every time, and only when frozen.
+- Python with `multiprocessing`: `freeze_support()` is the first line under the main guard, and the worker path is exercised in the frozen build. Windowed builds have no `sys.stdout` or `sys.stderr`, so logging goes to a file.
+- The release binary is an optimised build that runs on the oldest CPU you support: no `-march=native` or `target-cpu=native` in the release flags (`performance` → `references/compiled-hot-paths.md`).
 - Data files, models, icons and translations resolve from the *installed* location, not the source tree. Resolve paths against `sys._MEIPASS`, the bundle resource path, or an equivalent — never a relative path from the working directory.
 - Binaries signed per platform, and notarized on macOS. Unsigned means a warning dialog on first launch, or a silent refusal.
 - Certificate expiry noted — an expired certificate breaks new installs while existing ones keep working, so nobody notices until downloads stop converting.
