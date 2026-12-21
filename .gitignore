@@ -4,3 +4,6 @@ node_modules/
 *.log
 .env
 .env.*
+
+# claude plugin eval output
+plugins/skarlet-kit/evals/results/

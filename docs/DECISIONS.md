@@ -15,6 +15,7 @@
 | D11 | 2026-12-02 | Accepted | Triggering | A prompt hook names matching skills | |
 | D12 | 2026-12-02 | Accepted | Release | Version by commit: no `version` field in the manifests | |
 | D13 | 2026-12-17 | Accepted | Testing | Unit tests in CI, E2E before push; `tdd-loop` replaced by `testing` | |
+| D14 | 2026-12-21 | Accepted | Enforcement | Code-aware hooks: rule citations on edits, test checks before stopping and pushing | Extends D3, D11 |
 
 ## D1. Skills instead of a long CLAUDE.md
 
@@ -99,3 +100,17 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
 - **Rationale:** unit tests alone missed features broken end to end, and E2E alone leaves logic unpinned in CI and explores few inputs. Running E2E before push keeps the CI lane fast and deterministic while every change is still proven on the real product; the scheduled full run catches skipped pre-push runs and machine drift.
 - **Consequences:** projects need a one-command local stack and a pre-push hook that runs the affected E2E flows in a few minutes; CI runs the unit suite on every push, asserts executed counts and flags test-surface changes; the global testing rules are reworded to match.
 - **Rejected:** unit tests as the only proof, because they miss the end-to-end failures agents produce; E2E as the only check, because it leaves logic unpinned in CI; mandatory TDD for agents (3-8.5x tokens with no quality or mutation-score gain in Böckeler's runs; TDD prompting alone raised regressions in TDAD).
+
+## D14. Code-aware hooks: rule citations on edits, test checks before stopping and pushing
+
+- **Context:** the owner wants the performance, concurrency and testing standards applied while code is written, without prompting for them. Skills fire on their descriptions and the router (D11) on the prompt; neither sees the code. More always-loaded rules cost every session, and adherence falls as instructions pile up. Feedback from static analysis in the loop improves LLM-written code (arXiv 2508.14419). Google's Tricorder keeps a check only while developers judge under 10% of its findings wrong, because noisy checks get ignored.
+- **Options:** more rules in the global `CLAUDE.md`; skill `paths` frontmatter (its activation timing is undocumented); a hook that reads each edit and cites the rule a changed line likely breaks; a blocking linter gate; an LLM judge on every edit.
+- **Outcome:**
+  1. Rules a hook cites carry a stable bold ID (`**CT-PY-01**`) in their reference, one rule per bullet or row. Tests fail when a signal's ID is missing, duplicated, or present without a signal.
+  2. `code-guide` (`PostToolUse` on Edit, Write, MultiEdit) matches about 70 patterns against the changed lines only, with strings and comments removed and with scope known (inside a loop, an async function, a test). It adds the results of ruff or oxlint when the project has them installed. It adds at most three notes, each once per rule and file per session, each naming the rule ID and the reference path. It skips lines marked `noqa`, `eslint-disable` or `NOLINT` and never blocks.
+  3. `work-ledger` records code and test edits and test runs per session. `test-gate` (`Stop`, `SubagentStop`) stops the agent once when code changed after the last passing run; the next attempt to stop passes. `git-guard` blocks `git push` in the same state.
+  4. `test-guard` (`PreToolUse` on test files) asks the user when an edit removes assertions or adds a skip or focus marker.
+  5. Each hook has a plugin option (`code_guide`, `test_gate`, `push_gate`, `test_guard`), on by default. Trigger evals under `plugins/skarlet-kit/evals/` measure whether prompts load the expected skill.
+- **Rationale:** a citation of one rule on the line just written costs a few lines of context and points at the reference that already holds the reasoning, so the rule text stays the single source of truth. Stop and push are the moments where untested code becomes a claim of done or a shared change. A scan of the owner's repositories (about 385,000 lines) found about 430 hits after narrowing, about one per 900 lines; rules that fired mostly on correct code were narrowed or dropped (sorted-then-index, array `shift`, deep clone per event, `push_back` without `reserve`, listeners without removal).
+- **Consequences:** edits made through shell commands are invisible to the ledger and the code guide. The stop check costs at most one extra turn per batch of edits. Session state lives under the plugin data directory, bounded at 512 KB per file and pruned after seven days. The patterns know syntax, not types, so a note is a prompt to check the rule, not a verdict.
+- **Rejected:** blocking on code patterns, because heuristics without types are sometimes wrong and a blocking false alarm gets the hook switched off; an LLM judge per edit, for its latency and cost on every edit; clippy, clang-tidy, typed ESLint and detekt per edit, which need a build and take seconds to minutes; Biome, whose `--only` cannot enable rules outside its recommended set.

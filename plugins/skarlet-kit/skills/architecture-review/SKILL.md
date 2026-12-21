@@ -1,6 +1,6 @@
 ---
 name: architecture-review
-description: Designing, choosing, brainstorming or reviewing software architecture: style (modular monolith, layered, pipeline, microkernel, service-based, event-driven, microservices, serverless), split vs merge, boundaries, shared data stores and ownership, API contracts and versioning, sync vs async, orchestration, sagas, ADRs and ARCHITECTURE.md, risk, fitness functions, migration and decommissioning. Use for system design, RFC or design-doc review, "how should I structure this", adding a service or queue.
+description: 'Designing, choosing, brainstorming or reviewing software architecture: style (modular monolith, layered, pipeline, microkernel, service-based, event-driven, microservices, serverless), split vs merge, boundaries, shared data stores and ownership, API contracts and versioning, sync vs async, orchestration, sagas, ADRs and ARCHITECTURE.md, risk, fitness functions, migration and decommissioning. Use for system design, RFC or design-doc review, "how should I structure this", adding a service or queue.'
 ---
 
 # Architecture review

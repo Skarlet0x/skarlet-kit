@@ -1,9 +1,35 @@
 {
   "name": "skarlet-kit",
-  "description": "Engineering standards as decision maps and enforceable gates: LLM, ML, data, backend, security, ops and UI knowledge for implementation decisions, ship checklists, and maintainability audits. Ships skills for judgment, review agents for a pass over a branch, a prompt hook that names matching skills, and a git hook for the rules a script can decide.",
+  "description": "Engineering standards as decision maps and enforceable gates: LLM, ML, data, backend, security, ops and UI knowledge for implementation decisions, ship checklists, and maintainability audits. Ships skills for judgment, review agents for a pass over a branch, a prompt hook that names matching skills, a code hook that cites the rule a new line breaks, test checks before stopping and pushing, and a git hook for the rules a script can decide.",
   "author": {
     "name": "Skarlet0x"
   },
   "homepage": "https://github.com/Skarlet0x/skarlet-kit",
-  "repository": "https://github.com/Skarlet0x/skarlet-kit"
+  "repository": "https://github.com/Skarlet0x/skarlet-kit",
+  "userConfig": {
+    "code_guide": {
+      "type": "boolean",
+      "title": "Code guide",
+      "description": "After each file edit, name the kit rule a changed line likely breaks (quadratic loops, blocking calls in async code, unbounded fan-out, weak tests) and link its reference.",
+      "default": true
+    },
+    "test_gate": {
+      "type": "boolean",
+      "title": "Test check before stopping",
+      "description": "Record edits and test runs; when code changed after the last passing test run, stop the agent once and ask it to run the tests or say why none apply.",
+      "default": true
+    },
+    "push_gate": {
+      "type": "boolean",
+      "title": "Test check before pushing",
+      "description": "Block git push while code this session changed has not passed a test run since.",
+      "default": true
+    },
+    "test_guard": {
+      "type": "boolean",
+      "title": "Test-weakening guard",
+      "description": "Ask before an edit removes assertions from a test file or adds a skip or focus marker.",
+      "default": true
+    }
+  }
 }

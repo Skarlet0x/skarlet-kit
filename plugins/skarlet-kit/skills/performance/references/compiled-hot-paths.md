@@ -2,13 +2,16 @@
 
 When profiling names a CPU-bound hot path and a better algorithm is already in place (`complexity-traps.md`), this file says which native or compiled route to take per language and what breaks on the way. Running work on several cores or processes is in `concurrency` → `references/per-language.md`; C++ ownership and style in `native-code-standards`. Versions were checked in December 2026.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Decide before leaving the language
 1. **Measure the build that ships.** A Rust dev build is commonly 10-100x slower than release (Rust Performance Book); a debuggable Android build carries its own overhead; CMake with an empty build type on Ninja or Make adds no optimisation flags. A hot path found in such a build may not exist.
-2. **Take the steps in order:** algorithm and data structure, then a vectorised or native library that already exists, then compiling this one function, then a separate extension. Each step adds build and packaging work for everyone after you.
-3. **The boundary has a price.** Every call converts arguments, and strings and object lists are copied. Native code wins with few calls on large numeric or byte buffers, and loses with many small calls or string-heavy work. Move the loop across the boundary, never just its body.
-4. **Keep the plain version** as the reference. A test compares both on normal, empty, boundary and non-finite input, and stays in the suite. Compare floats with a tolerance, because reordering and fused operations change the last digits *(derived)*.
-5. **Count the delivery cost:** one build per OS, architecture and runtime version, a CI job that runs the tests on each, and a fallback or a clear error where no binary exists.
-6. **Validate sizes and indices at the boundary.** Bounds checks are often off inside, so input the code does not control becomes memory corruption instead of an exception (`security-gate`).
+2. **Upgrade the runtime before micro-tuning.** CPython 3.11 and later specialise hot bytecode, so tricks from older books, such as binding globals to locals, rarely pay any more; measure on the version you ship *(derived)*.
+3. **Take the steps in order:** algorithm and data structure, then a vectorised or native library that already exists, then compiling this one function, then a separate extension. Each step adds build and packaging work for everyone after you.
+4. **The boundary has a price.** Every call converts arguments, and strings and object lists are copied. Native code wins with few calls on large numeric or byte buffers, and loses with many small calls or string-heavy work. Move the loop across the boundary, never just its body.
+5. **Keep the plain version** as the reference. A test compares both on normal, empty, boundary and non-finite input, and stays in the suite. Compare floats with a tolerance, because reordering and fused operations change the last digits *(derived)*.
+6. **Count the delivery cost:** one build per OS, architecture and runtime version, a CI job that runs the tests on each, and a fallback or a clear error where no binary exists.
+7. **Validate sizes and indices at the boundary.** Bounds checks are often off inside, so input the code does not control becomes memory corruption instead of an exception (`security-gate`).
 
 ## Python
 
@@ -23,7 +26,7 @@ When profiling names a CPU-bound hot path and a better algorithm is already in p
 | cffi, ctypes | calling an existing C library | no speed-up of your own code; signatures are unchecked |
 
 - **CPython's JIT is not a plan yet:** off unless enabled with `PYTHON_JIT=1`, "not recommended for production" in 3.14, and 3.15 reports a 7-12% mean gain over its interpreter.
-- **Cython:**
+- **CH-PY-02** **Cython:**
   - Find the work with `cython -a`: yellow lines in the loop still talk to Python. Type the loop variables and use typed memoryviews (`double[::1]` for contiguous data; it rejects strided slices).
   - `boundscheck(False)` and `wraparound(False)` gained about a quarter in the official tutorial and turn a bad index into a crash or corrupted data. Keep the checks on in test builds and switch them off per proven kernel.
   - Since 3.0, `cdef` functions propagate exceptions by default. A `nogil` function without `noexcept` or an explicit error return re-acquires the GIL after every call, which removes the gain.
@@ -57,7 +60,7 @@ When profiling names a CPU-bound hot path and a better algorithm is already in p
 - **Tauri:** Rust commands are the native path. A command without `async` runs on the main thread and freezes the window. Results travel as JSON; return `tauri::ipc::Response` or use a channel for large binary data.
 
 ## Rust
-- **Profile settings, one at a time and measured:** `lto = "thin"` or `"fat"` (the release default optimises only within a crate), `codegen-units = 1`, then another allocator. `panic = "abort"` disables `catch_unwind`, so it does not fit a server that survives a panicking request. Keep `debug = "line-tables-only"` for profiling.
+- **CH-RS-01** **Profile settings, one at a time and measured:** `lto = "thin"` or `"fat"` (the release default optimises only within a crate), `codegen-units = 1`, then another allocator. `panic = "abort"` disables `catch_unwind`, so it does not fit a server that survives a panicking request. Keep `debug = "line-tables-only"` for profiling.
 - **`target-cpu=native` is for the machine that builds.** For shipped binaries choose a baseline the fleet has, or detect at run time: `is_x86_feature_detected!` guarding a `#[target_feature]` function (safe to declare since 1.86) that contains the whole loop, since it cannot inline into a caller without the feature.
 - **SIMD:** let the compiler vectorise first. Iterators and `chunks_exact` avoid the bounds checks that block it *(derived)*. `std::simd` is nightly-only; stable code uses `std::arch`.
 - **PGO:** `cargo-pgo` with a representative workload; gains of 10% or more are typical in the Performance Book. Retrain after code changes, since a mismatched profile can make the binary slower.
@@ -65,7 +68,7 @@ When profiling names a CPU-bound hot path and a better algorithm is already in p
 - **Benchmarks:** pass inputs and results through `std::hint::black_box`, or the work is optimised away.
 
 ## C and C++
-- **Flags:** set `CMAKE_BUILD_TYPE` (`RelWithDebInfo` to profile). GCC 12 and later vectorise at `-O2` with a cautious cost model, so measure `-O3` rather than assume it. MSVC `/O2` targets SSE2 until `/arch:AVX2` is set.
+- **CH-C-01** **Flags:** set `CMAKE_BUILD_TYPE` (`RelWithDebInfo` to profile). GCC 12 and later vectorise at `-O2` with a cautious cost model, so measure `-O3` rather than assume it. MSVC `/O2` targets SSE2 until `/arch:AVX2` is set.
 - **`-march=native` has the same limit as in Rust.** Use a named baseline (`x86-64-v3` only when every target has it) or function multiversioning (`target_clones`; GNU toolchains on ELF platforms).
 - **Ask the compiler why a loop is not vectorised:** GCC `-fopt-info-vec-missed`, Clang `-Rpass-missed=loop-vectorize` and `-Rpass-analysis=loop-vectorize`. Usual reasons: possible aliasing (`restrict`), floating-point sums that may not be reordered, calls and branches in the body.
 - **Avoid `-ffast-math` and `-Ofast`.** They let the compiler drop NaN checks, and linking an executable with them flushes very small numbers to zero in the whole process, libraries included. Allow reordering only where needed, for example with `#pragma omp simd reduction`.
@@ -73,7 +76,7 @@ When profiling names a CPU-bound hot path and a better algorithm is already in p
 - **Layout often beats instructions** *(derived)*: contiguous arrays, separate arrays for fields that are read alone, and no allocation inside the loop.
 
 ## Kotlin: Android and JVM
-- **Before native code:**
+- **CH-KT-01** **Before native code:**
   - Measure a release build with Macrobenchmark; it refuses debuggable targets. R8 full mode is the default since AGP 8: remove an old opt-out and use `proguard-android-optimize.txt`.
   - Ship a Baseline Profile. The Android docs state about 30% faster code execution from first launch; prove it by comparing `CompilationMode.None` with `Partial`.
   - Avoid boxing: `IntArray` or `androidx.collection` (`IntList`, `IntIntMap`) instead of `List<Int>`. Value classes box when they are nullable, generic or used through an interface.

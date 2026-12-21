@@ -2,6 +2,8 @@
 
 Unit tests run in CI on every push and pin the logic of each change; the E2E flow, run before push, proves the change works for its user (`../SKILL.md`). Where failures are dangerous (authorization and tenant boundaries, money and unit maths, concurrency, parsers and decoders, incident regressions) the unit layer goes deeper, because a fast test explores far more inputs than a browser can and a deterministic schedule finds races a real run hits once a month.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Unit tests that earn their place in CI
 - **Test the public seam:** the function, class API or handler a caller uses, with its collaborators real or faked. Private helpers, call order and internal state are implementation; a test that breaks when they change while behaviour holds is a cost, not a guard.
 - **Cover what the module decides:** rules and calculations, state transitions, validation and parsing, boundary values (empty, one, many, maximum, just past each limit), and the error outcomes the module promises. Skip glue, framework configuration, getters and one-line delegation: the E2E flow covers them.
@@ -65,7 +67,7 @@ The decision of mechanism and the race catalogue are in `concurrency`; this is h
 - Order of preference: the real object; a fake (an in-memory implementation that honours the contract and is itself tested against the real one); a stub for a fixed answer; a mock only at a boundary the repository does not own and cannot run locally, and then preferably replaced by a recorded replay or the vendor's emulator.
 - Never mock the unit under test or a pure domain object; that tests the mock (Contieri 20.4).
 - Patch only at boundaries. Many patches in one test signal hidden dependencies: inject collaborators instead (Anaya ch8). Patching by string path rots on rename.
-- **Python:** `create_autospec(..., spec_set=True)` or `Mock(spec_set=Cls)` so a call with the wrong signature or a misspelled attribute fails; bare `Mock()` accepts anything (Anaya ch9). An autouse fixture or `pytest-socket` blocks network in isolated tests.
+- **IT-01** **Python:** `create_autospec(..., spec_set=True)` or `Mock(spec_set=Cls)` so a call with the wrong signature or a misspelled attribute fails; bare `Mock()` accepts anything (Anaya ch9). An autouse fixture or `pytest-socket` blocks network in isolated tests.
 - **JavaScript/TypeScript:** intercept at the network layer (msw) rather than mocking the fetch wrapper; typed fakes over `jest.fn()` chains; `vi.mock`/`jest.mock` of your own modules is a smell outside boundaries.
 - **Rust:** traits at the boundary with a hand-written fake; `mockall` only for traits the crate does not implement itself.
 - **C:** link-time or function-pointer seams at the I/O boundary.

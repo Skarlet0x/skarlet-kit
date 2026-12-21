@@ -2,6 +2,8 @@
 
 Tests that cannot fail, fail for the wrong reason, or were bent to pass. The first half is the classic catalogue (Contieri ch20, Anaya ch8); the second is what agent-written changes add. Review-side red flags for infrastructure that verifies nothing are in `maintainability-review` → `references/red-flags.md` (E, "Tests/infra that verify nothing").
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## The filter
 If this test fails, has something broken, or has something only changed? Keep the first kind. A test that breaks on every refactor while proving nothing about behaviour costs more than it guards.
 
@@ -9,17 +11,17 @@ If this test fails, has something broken, or has something only changed? Keep th
 Framework or library behaviour; getters, setters and pass-through wrappers with no logic; private methods (test through the public interface, or extract a unit with its own contract, Contieri 20.1, 20.9); exact markup or copy (assert role and accessible name); configuration values restated in a test; behaviour already guarded by an E2E flow at no extra cost.
 
 ## Classic smells
-- **Assertions that cannot fail** (Contieri 20.3, 20.5): `assertTrue(a == b)`, `toBeTruthy()`, `is not None`, `len(r) > 0`, `!= 0`. Assert the exact expected value so the failure shows a diff. pytest rewrites a bare `assert a == b`, so that form is fine; unittest's `assertTrue(a == b)` is not.
+- **TS-01** **Assertions that cannot fail** (Contieri 20.3, 20.5): `assertTrue(a == b)`, `toBeTruthy()`, `is not None`, `len(r) > 0`, `!= 0`. Assert the exact expected value so the failure shows a diff. pytest rewrites a bare `assert a == b`, so that form is fine; unittest's `assertTrue(a == b)` is not.
 - **Missing reason on a non-obvious assertion** (20.2): the assertion message carries the business reason (`assert_eq!(a, b, "refund capped at captured amount")`).
 - **Mocking business objects or the unit under test** (20.4): the test checks the mock. Real domain objects; doubles only for I/O you do not own.
 - **Flaky by construction** (20.6): iteration order of hashed collections (Python `set` of strings varies with hash randomisation, Rust `HashMap` is randomised; JS `Set` and `Map` keep insertion order), real time, network, shared state, test order. Surface with shuffled order (`pytest -p randomly`, Jest `--randomize`, `cargo test -- -Z unstable-options --shuffle` on nightly) and 20 repeats.
-- **Float equality** (20.7): compare with a tolerance chosen from the domain (`pytest.approx`, `toBeCloseTo`, the `approx` crate); a tolerance widened until green is a hidden bug. Money is not a float (`maintainability-review` → `references/language-traps.md`).
-- **Time bombs** (20.12): a fixed calendar date or "today" in an assertion goes red on a date nobody chose. Inject the clock; pin `TZ`.
+- **TS-04** **Float equality** (20.7): compare with a tolerance chosen from the domain (`pytest.approx`, `toBeCloseTo`, the `approx` crate); a tolerance widened until green is a hidden bug. Money is not a float (`maintainability-review` → `references/language-traps.md`).
+- **TS-05** **Time bombs** (20.12): a fixed calendar date or "today" in an assertion goes red on a date nobody chose. Inject the clock; pin `TZ`.
 - **Bloated fixtures** (20.10): only the fields the assertion needs; builders for the rest. Realistic shapes, never real personal data (20.8).
 - **Coverage chasing** (20.11): diff coverage on changed lines, not a total; coverage says a line ran, mutation testing says a test noticed (Anaya ch8: one parametrised row reaches 100% of `"even" if n % 2 == 0 else "odd"`).
-- **Environment branches in product code** (21.1): `if ENV == "test"` or `if TESTING` means the production path is never tested. Inject the behaviour; the environment name appears only in the composition root.
+- **TS-06** **Environment branches in product code** (21.1): `if ENV == "test"` or `if TESTING` means the production path is never tested. Inject the behaviour; the environment name appears only in the composition root.
 - **Permissive doubles** (Anaya ch8, ch9): bare `Mock()` accepts misspelled methods and wrong signatures; four or more patches in one test mean hidden dependencies.
-- **Conditional logic in tests**: an `if` in a test hides which branch ran; one test per case, or parametrise.
+- **TS-07** **Conditional logic in tests**: an `if` in a test hides which branch ran; one test per case, or parametrise.
 - **One test, many reasons to fail**: unrelated assertions in one test make the failure ambiguous; one behaviour per test, named for it (`rejects a booking that overlaps an existing one`).
 
 ## Agent "make it green" moves
@@ -28,11 +30,11 @@ Each row is a way to turn red to green without making the code right. The kit ru
 |---|---|---|
 | Rewrite the expectation | expected value replaced by what the code now returns | check against the spec; fix the code or ask |
 | Tautological oracle | expected value computed by calling the function under test or a copy of its logic | value from the spec or an independent reference |
-| Skip or delete | `skip`, `xfail`, `.only`, `#[ignore]`, `@Ignore`, `fixme`, removed test functions | fix, or quarantine with owner and issue |
+| **TS-02** Skip or delete | `skip`, `xfail`, `.only`, `#[ignore]`, `@Ignore`, `fixme`, removed test functions | fix, or quarantine with owner and issue |
 | Loosen | exact match → `toContain`, `toBeTruthy`, `> 0`; tolerance widened; status range instead of status | restore the exact assertion |
 | Regenerate snapshots | `-u`, `--snapshot-update`, `cargo insta accept` in a behaviour commit | review each diff; state why the new output is right |
 | Mock the problem away | new mock of the unit under test, of the store, or of the failing collaborator | real object or fake; mock only unowned boundaries |
-| Swallow in the test | `try/except: pass` or `catch {}` around the call | assert the documented error |
+| **TS-03** Swallow in the test | `try/except: pass` or `catch {}` around the call | assert the documented error |
 | Raise limits | longer timeout, more retries, higher pixel tolerance | find the wait, race or rendering cause |
 | Shrink collection | narrower include glob, `passWithNoTests`, test file renamed out of the pattern | revert; keep the executed-count floor |
 | Bend the environment | seed data, auth setup, reset script or fixture changed to suit the code | justify in the PR or revert |

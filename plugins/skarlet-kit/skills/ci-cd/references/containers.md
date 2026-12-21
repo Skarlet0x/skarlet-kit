@@ -2,6 +2,8 @@
 
 A container image records what the language lockfile cannot: the operating system, its packages and the runtime version. That is worth its upkeep when someone else has to run the result, and overhead when nobody does. Examples use Docker; other OCI tools behave alike. Test-stack rules are in `testing` → `references/hermetic-stack.md`, signals and shutdown in `architecture-review` → `references/process-lifecycle.md`, memory limits in `performance` → `references/memory-and-gc.md`.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## When to use one
 | Situation | Use |
 |---|---|
@@ -17,7 +19,7 @@ A container image records what the language lockfile cannot: the operating syste
 Speed measured in a desktop container tool describes its Linux virtual machine, not the host *(derived)*. Compare runs inside the same environment only.
 
 ## Writing the Dockerfile
-- **Order by how often things change:** base, OS packages, manifest and lockfile, dependency install, then source. Copying the source first reinstalls every dependency on each edit.
+- **CO-01** **Order by how often things change:** base, OS packages, manifest and lockfile, dependency install, then source. Copying the source first reinstalls every dependency on each edit.
 - **Install from the lockfile in its strict mode** (`npm ci`, `uv sync --locked`).
 - **Separate build and runtime stages.** Compilers and dev dependencies stay in the build stage; the final stage copies the result. Both use the same base distribution and version, or compiled modules meet a different C library *(derived)*.
 - **Base image:** a slim Debian-type image is the safe default for Python and Node. Alpine is smaller but uses musl, so a package without a musl build compiles from source or fails *(derived)*.
@@ -31,7 +33,7 @@ Speed measured in a desktop container tool describes its Linux virtual machine, 
 - **Lint with `docker build --check`.** Findings are warnings and exit 0 unless the file sets `# check=error=true`.
 
 ## Compose for local dependencies
-- **`depends_on` waits for start, not readiness.** Give each store a `healthcheck` and use `condition: service_healthy`; use `service_completed_successfully` for a migration step.
+- **CO-02** **`depends_on` waits for start, not readiness.** Give each store a `healthcheck` and use `condition: service_healthy`; use `service_completed_successfully` for a migration step.
 - **Bind ports to loopback:** `127.0.0.1:5432:5432`. A bare `5432:5432` listens on every interface and can bypass the host firewall, which exposes a database with a throwaway password to the network.
 - **Same engine and major version as production.** Pin it.
 - **Local data is disposable by design:** migrations and a seed script recreate it with one command. Real personal data does not go into it.

@@ -38,6 +38,7 @@ The gates are in `SKILL.md`; alert design is in `monitoring-alerting`. Sources: 
 | Which query | query plan with actual rows and timings; slow-query stats aggregated by total time |
 | Memory growth | heap snapshots at intervals, diff retained objects |
 | Native stalls, syscalls | OS-level profiler/tracer |
+- Python specifics: confirm the profiled path is the one the tests exercise; narrow with a sampling profiler, then `line_profiler` on that one function only, since deterministic profilers inflate the cost of small calls and can reorder the ranking (Gorelick ch2); memory with `tracemalloc` or memray; `python -X perf` (3.12+) shows Python frames in Linux `perf`.
 - Heavy profilers do not run continuously in production; sampling plus light metrics do (Fregly ch16).
 - Overlay request rate on latency to explain spikes. Periodic dips line up with scheduled work (checkpoint, cron, GC) (Fregly appendix).
 - Memory climbing per iteration is a leak; near-OOM causes silent swap slowdowns.

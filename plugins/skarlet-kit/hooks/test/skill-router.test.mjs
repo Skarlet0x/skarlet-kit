@@ -15,6 +15,21 @@ test('every skill has a route and every route names a real skill', () => {
   assert.deepEqual(Object.keys(ROUTES).sort(), skills);
 });
 
+// Reason: an unquoted description containing ": " fails YAML parsing, and the skill then loads with no
+// description, so it never triggers. Six skills shipped that way unnoticed.
+test('every skill description is a plain YAML scalar or quoted', () => {
+  for (const dir of fs.readdirSync(skillsDir)) {
+    const file = path.join(skillsDir, dir, 'SKILL.md');
+    if (!fs.existsSync(file)) continue;
+    const head = fs.readFileSync(file, 'utf8').split(/^---\s*$/m)[1] ?? '';
+    const line = head.split(/\r?\n/).find((l) => l.startsWith('description:'));
+    assert.ok(line, `${dir}: no description`);
+    const value = line.slice('description:'.length).trim();
+    const quoted = /^'(?:[^']|'')*'$/.test(value) || /^"(?:[^"\\]|\\.)*"$/.test(value);
+    assert.ok(quoted || !/: |\s#|^[-?:,[\]{}#&*!|>'"%@`]/.test(value), `${dir}: quote the description`);
+  }
+});
+
 test('routes typical requests to the expected skills', () => {
   assert.ok(matchSkills('add merge protections to main and require CI green').includes('ci-cd'));
   assert.ok(matchSkills('dependabot check will fail, fix it').includes('dependency-management'));

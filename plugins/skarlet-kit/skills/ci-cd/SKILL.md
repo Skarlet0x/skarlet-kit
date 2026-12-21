@@ -1,6 +1,6 @@
 ---
 name: ci-cd
-description: CI/CD and release design: designing, choosing, brainstorming or reviewing pipelines, GitHub Actions, branch protection and rulesets, rollout strategies (rolling, blue-green, canary, progressive delivery, ring, shadow, A/B), feature flags and kill switches, zero-downtime migrations (expand/contract, backfills), staged mobile releases, forced updates, desktop auto-update and signing, rollback, hotfixes, flaky tests, slow or noisy CI, Dockerfiles and compose, CI secrets and supply chain, an agent that fixes failed CI automatically, or a pull request that shows no checks.
+description: 'CI/CD and release design: designing, choosing, brainstorming or reviewing pipelines, GitHub Actions, branch protection and rulesets, rollout strategies (rolling, blue-green, canary, progressive delivery, ring, shadow, A/B), feature flags and kill switches, zero-downtime migrations (expand/contract, backfills), staged mobile releases, forced updates, desktop auto-update and signing, rollback, hotfixes, flaky tests, slow or noisy CI, Dockerfiles and compose, CI secrets and supply chain, an agent that fixes failed CI automatically, or a pull request that shows no checks.'
 ---
 
 # CI/CD

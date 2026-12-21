@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Testing and verification: smart unit tests in CI, end-to-end runs of the real product before every push, and keeping agent-written tests honest. Use when writing, reviewing or fixing tests; verifying a change works; fixing a bug; setting up E2E for web, mobile, desktop, API, CLI or data pipelines; flaky tests; snapshot, golden or approval files; mocks and fakes; property-based, fuzz or mutation testing; coverage; or a test changed to turn CI green.
+description: 'Testing and verification: smart unit tests in CI, end-to-end runs of the real product before every push, and keeping agent-written tests honest. Use when writing, reviewing or fixing tests; verifying a change works; fixing a bug; setting up E2E for web, mobile, desktop, API, CLI or data pipelines; flaky tests; snapshot, golden or approval files; mocks and fakes; property-based, fuzz or mutation testing; coverage; or a test changed to turn CI green.'
 ---
 
 # Testing

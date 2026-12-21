@@ -2,6 +2,8 @@
 
 Which error mechanism to use per language, where to catch, what context to add, and the failure-hiding moves agent-written code makes. The decision ladder (define out, mask, aggregate, crash, surface) is in `design-principles.md` → "Define errors out of existence"; symptom rows for masked and untested errors are in `red-flags.md` C; Python idioms (`raise ... from`, narrow `except`) in `native-code-standards` → `python-idioms.md`; retries, timeouts and idempotency across services in `architecture-review` → `contracts-and-integration.md`.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Decide per failure, before writing the handler
 - **Classify by what the caller does next**, not by where the error came from: retry later (transient), fix the input (caller error), fix the code (bug, broken invariant), give up on this request (permanent dependency failure), crash the process (unrecoverable state). A new error type or code exists only if some caller branches on it (Contieri 22.2).
 - **Expected outcomes are values, defects are exceptions or panics.** "User not found" on a lookup is part of the interface (return `None`/`Option`/a result variant); a null where the type says non-null is a bug and should fail loudly (Contieri 22.3; Anaya ch3).
@@ -54,7 +56,7 @@ Which error mechanism to use per language, where to catch, what context to add, 
 
 ## Errors in agent-written code
 Agents optimise for a run that completes, so failure-hiding is the characteristic error smell (Osmani ch3 "demo-quality trap"; Contieri section 8 framing *(derived)*):
-- Catch-all around a block that "made the error go away": `except Exception: pass/return None/continue`, empty `catch {}`, `.catch(() => {})`, `let _ =`, `runCatching { }.getOrNull()`.
+- **EH-01** Catch-all around a block that "made the error go away": `except Exception: pass/return None/continue`, empty `catch {}`, `.catch(() => {})`, `let _ =`, `runCatching { }.getOrNull()`.
 - Fallback values that mask bugs: `?? 0`, `or []`, `.unwrap_or_default()`, `getOrElse { emptyList() }` on data that must exist; a default `else`/`_ =>` branch doing something plausible for unseen cases (Contieri 13.4).
 - Success reported after a failure: error logged, then a success toast or `200` (`red-flags.md` C "Success reported without work").
 - Retry loops copied from examples: fixed count, no backoff or jitter, retrying non-transient errors, re-raising only the last error (Anaya ch5 teaching example).
