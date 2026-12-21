@@ -2,6 +2,8 @@
 
 E2E by default works only when the stack it runs on is local, reset between tests, and cut off from everything the repository does not control. Google's flake data shows flakiness rising with test size (Micco 2016; Listfield 2017), so these rules carry the default. Flaky-test quarantine and pipeline tiers are in `ci-cd` → `references/ci-pipelines.md`; this file covers the stack itself.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Real dependencies, local
 - Run the real stores (database, cache, queue, object storage) in containers or the vendor's local stack, from a versioned compose file or Testcontainers, started by one command that a fresh clone can run. Compose readiness, port binding and volumes: `ci-cd` → `references/containers.md`.
 - Start them once per suite, not per test; reset state between tests. Restarting containers per test is the usual reason a hermetic suite is too slow to keep.
@@ -22,12 +24,13 @@ E2E by default works only when the stack it runs on is local, reset between test
 - Run the suite shuffled and with 1 and N workers in CI from time to time: order and worker-count dependence is hidden coupling.
 
 ## Time
+- **HS-01** No fixed sleeps in tests: wait for the condition the test needs, or move the clock.
 - Server side: inject a clock (a `now` parameter or a clock interface) and set it from the test through a test-only endpoint or configuration on the local stack; never sleep to wait for an expiry *(derived)*. Fake-timer libraries (time-machine, Jest/Vitest fake timers, `tokio::time::pause`, `kotlinx-coroutines-test` virtual time) suit isolated tests.
 - Browser side: `page.clock.setFixedTime` pins `Date.now()` while timers still run; `page.clock.install` plus `pauseAt`, `fastForward` and `runFor` drive timer-based UI. Install before navigation (Playwright, "Clock").
 - Pin the time zone and locale of every process in the stack (`TZ`, `LANG`, emulator settings); then add explicit tests for the zones and month ends the product promises to handle.
 
 ## Network
-- Block every origin the repository does not run. A test that reaches the internet is not hermetic: it fails when the vendor is down and passes while the vendor's sandbox hides a change (Playwright, "Best practices": only test what you control).
+- **HS-02** Block every origin the repository does not run. A test that reaches the internet is not hermetic: it fails when the vendor is down and passes while the vendor's sandbox hides a change (Playwright, "Best practices": only test what you control).
 - Enforce it: a route handler that aborts unknown hosts and fails the test; `pytest-socket` or an autouse fixture that patches the HTTP client so no isolated test opens a socket (Anaya ch8); a container network with no default route *(derived)*.
 - Third parties: local emulator first, recorded replay second (`e2e-surfaces.md` → Third parties). Recording mode never runs in CI.
 

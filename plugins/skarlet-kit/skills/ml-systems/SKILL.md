@@ -1,6 +1,6 @@
 ---
 name: ml-systems
-description: Standards and knowledge for designing, choosing, brainstorming and reviewing machine learning you train yourself: tabular models, small nets, heads on embeddings, audio and wake-word classifiers. Covers data inspection, preprocessing, leakage-safe splits, imbalance, thresholds, calibration, baselines, tuning, error analysis, packaging, drift and retraining. Use when training or evaluating a model, building features, or when a model scores well offline but badly in use. For prompting, agents and hosted LLMs use llmops-eval.
+description: 'Standards and knowledge for designing, choosing, brainstorming and reviewing machine learning you train yourself: tabular models, small nets, heads on embeddings, audio and wake-word classifiers. Covers data inspection, preprocessing, leakage-safe splits, imbalance, thresholds, calibration, baselines, tuning, error analysis, packaging, drift and retraining. Use when training or evaluating a model, building features, or when a model scores well offline but badly in use. For prompting, agents and hosted LLMs use llmops-eval.'
 ---
 
 # ML Systems

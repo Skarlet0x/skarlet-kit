@@ -2,6 +2,8 @@
 
 Sources: existing kit skill (production lessons, preserved); DDIA ch2, ch4, ch12; Ford ch6; Barrasa ch3. Full-text and vector search: see `search.md`.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Truncation: the highest-value check (wrong answers, no error)
 - REST layers over a database impose a default row cap (PostgREST: 1,000). Over-cap results return the first N rows with **no error and no signal**.
 - Silent consequences: lists lose entries ("my thing disappeared"); a client-side aggregate over a truncated read is a financial-correctness bug that appears on an ordinary day when the table crosses the cap.
@@ -24,13 +26,13 @@ Sources: existing kit skill (production lessons, preserved); DDIA ch2, ch4, ch12
 ## N+1 shapes
 | Shape | Fix order |
 |---|---|
-| Query per row | one join/embedded select (bounded) → view that pre-joins → `in (ids)` batch → bounded parallelism |
+| **IQ-01** Query per row | one join/embedded select (bounded) → view that pre-joins → `in (ids)` batch → bounded parallelism |
 | RPC per row (count per session ×24) | aggregate view/RPC returning all rows |
 | Edge/serverless function per row | batch endpoint; cold starts multiply tail latency (tail of N parallel calls = slowest, DDIA ch2) |
 | Serial loop over a plural API (signed URLs one at a time) | the array variant |
 | Re-fetch of data caller holds | pass it down |
 | Sequential awaited side effects (30 emails) | queue/outbox + worker |
-- ORMs hide N+1 behind lazy attributes; enable query logging in tests and assert query counts.
+- ORMs hide N+1 behind lazy attributes; enable query logging in tests and assert query counts. Eager loading by ORM: Django `select_related` (a join, for foreign keys and one-to-one) and `prefetch_related` (a second query, for many-valued relations); SQLAlchemy `selectinload` for collections, `joinedload` for many-to-one, and `raiseload`/`lazy="raise"` so a lazy load fails in tests; Prisma `include`.
 - A `sleep` inside a loop is a rate-limit workaround that batching removes.
 - Writes need the same care as reads: a codebase with many read hooks and few mutation hooks usually has writes with no pending state, retry or rollback (see `frontend-data-layer` → `references/client-data-strategies.md`).
 - Over-fetching: `select *` unfiltered on shared table; columns beyond need drag personal data past retention; fetch the twenty ids, not the directory.

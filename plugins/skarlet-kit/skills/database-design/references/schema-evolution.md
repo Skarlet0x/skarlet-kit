@@ -2,6 +2,8 @@
 
 Sources: DDIA ch3, ch5, ch11, ch12, ch13; Alexopoulos ch14; Ford ch6, ch9. Client-side compatibility with installed apps is the dominant constraint for the owner (Capacitor and desktop builds update at the user's pace).
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Compatibility model
 - Backward = new code reads old data. Forward = old code reads new data. DB schema vs rolling deploy and old clients needs both.
 - Old client → new server: server accepts missing request fields (defaults) and clients ignore unknown response fields. Add optional things; never change meaning in place.
@@ -15,6 +17,7 @@ Sources: DDIA ch3, ch5, ch11, ch12, ch13; Alexopoulos ch14; Ford ch6, ch9. Clien
 - Prompts and tool queries that depend on new schema ship **after** the migration (Agentic GraphRAG ch8).
 
 ## Expand / migrate / contract
+**SE-01** Every schema change that running code depends on goes through these steps, in separate releases:
 1. **Expand:** add nullable column / new table / new function; old code unaffected. Fast DDL only.
 2. **Dual-write or default:** new code writes both (or reads with fallback). Same-transaction writes or trigger, not two independent writes.
 3. **Backfill** in batches (below), idempotent, resumable, throttled.

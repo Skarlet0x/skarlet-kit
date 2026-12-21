@@ -2,6 +2,8 @@
 
 How each runtime frees memory, what leaks look like in it, and the defaults that bite in production. C++ ownership rules live in `native-code-standards`; the general leak-hunting method (repeat, snapshot, diff) is in `performance-techniques.md` → Memory.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Across languages
 - **Leak = unintended reachability or ownership, not "the GC failed".** Every runtime here frees what nothing owns or reaches; the bug is the reference, owner or allocation nobody releases.
 - **Heap vs RSS.** Measure both. Heap flat and RSS climbing means native memory, allocator fragmentation or buffers outside the managed heap, not a leaked object. Heap climbing per repeated action is a leak.
@@ -23,8 +25,13 @@ Manual `malloc`/`free`, no destructors, no runtime checks. Every allocation has 
 
 ## Python (CPython)
 Reference counting frees most objects the moment the last reference goes; a cyclic garbage collector finds unreachable reference cycles. The collector is generational (three generations). 3.14.0 to 3.14.4 shipped an incremental collector with two generations, and 3.14.5 reverted it, so code must not depend on `gc.get_threshold()` semantics or tuning across versions.
+- **MG-PY-01** **`lru_cache` or `cache` on a method** keeps every instance alive until it ages out of the cache (Python FAQ). Cache a module-level function keyed on the values that matter, or store the result on the instance.
+- **MG-PY-02** **`@cache` and `lru_cache(maxsize=None)` grow without bound** (the default `maxsize` is 128). Set a size, check the hit rate with `cache_info()`, and remember that arguments are hashed on every call and that each worker process builds its own cache.
 - **Python leaks are references someone keeps:** module- or class-level dicts and lists used as caches; `functools.lru_cache`/`cache` on methods (the cache holds `self`, and `maxsize=None` never evicts); registered callbacks, signal handlers and logging handlers; stored exceptions or tracebacks (they keep every frame's locals alive); threads and executors never shut down.
 - **Lifetime-keyed caches:** `weakref.WeakValueDictionary`/`WeakKeyDictionary`; callbacks on bound methods via `weakref.WeakMethod`; cleanup via context managers or `weakref.finalize`, not `__del__` (it runs late or not at all for objects in cycles at shutdown).
+- **pandas memory:** load less (`usecols`, `dtype=` at read time; `engine="pyarrow"` for large CSVs, which does not support `chunksize`); `category` for low-cardinality strings, whose memory grows with the number of categories, so near-unique values gain nothing; `pd.to_numeric(downcast=...)`; nullable `Int64` keeps integers integral when values are missing (pandas docs, "Scaling to large datasets"). pandas 3.0 (January 2026) stores strings as `str`, backed by PyArrow when installed, and makes copy-on-write the default, so chained assignment never writes: use `df.loc[mask, "col"] = v`.
+- **NumPy in place:** reuse work arrays and write into them with `out=` (`np.add(a, b, out=a)` makes no copy); since NumPy 2.0 the default integer is 64-bit on 64-bit Windows too, which doubles the size of integer arrays that used to be 32-bit there.
+- **Millions of small objects:** `__slots__` or `@dataclass(slots=True)` (3.10) drop the per-instance dict; `sys.intern` for repeated string keys; `array.array` or NumPy for numbers. Measure on the target version, since instance dicts got cheaper in 3.11 *(derived)*.
 - **Big data lives outside the object heap:** NumPy arrays and pandas frames allocate natively. Chained pandas operations copy; process in chunks (`chunksize=`, Arrow/Parquet row groups) or with columns selected at read time. `del` plus `gc.collect()` rarely lowers RSS, because pymalloc returns an arena to the OS only when it is completely empty.
 - **Pre-fork servers:** call `gc.freeze()` after imports and before forking, so collections in workers do not touch, and copy, the parent's shared pages.
 - **`sys.getsizeof` is shallow** and misses containers' contents and native buffers.

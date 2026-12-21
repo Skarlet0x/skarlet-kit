@@ -1,6 +1,6 @@
 ---
 name: monitoring-alerting
-description: Designing, choosing, brainstorming or reviewing observability: instrumentation, wide structured events, request ids, traces, metrics, logs, SLIs/SLOs, error budgets, burn-rate alerts, paging, runbooks, synthetic checks, heartbeats, sampling, telemetry cost and retention, production debugging, post-deploy watch, drift, LLM/agent telemetry. Use for "how do I know if this breaks", noisy pager, silent failures, uptime, error tracking, OpenTelemetry, Sentry, Grafana.
+description: 'Designing, choosing, brainstorming or reviewing observability: instrumentation, wide structured events, request ids, traces, metrics, logs, SLIs/SLOs, error budgets, burn-rate alerts, paging, runbooks, synthetic checks, heartbeats, sampling, telemetry cost and retention, production debugging, post-deploy watch, drift, LLM/agent telemetry. Use for "how do I know if this breaks", noisy pager, silent failures, uptime, error tracking, OpenTelemetry, Sentry, Grafana.'
 ---
 
 # Monitoring & Alerting

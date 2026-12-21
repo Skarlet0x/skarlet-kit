@@ -1,13 +1,18 @@
 #!/usr/bin/env node
-// Blocks git operations a checklist has repeatedly failed to catch:
-// committing a credential, and pushing straight to a protected branch.
+// Blocks git operations a checklist has repeatedly failed to catch: committing a credential, pushing straight
+// to a protected branch, and pushing code this session changed after its last passing test run.
 // Every pattern here is written so that this file does not match itself.
 
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { untested } from './lib/ledger.mjs';
+import { enabled } from './lib/state.mjs';
 
 const BYPASS = 'SKARLET_KIT_SKIP_GIT_GUARD';
 const ALLOW_MAIN_PUSH = 'SKARLET_KIT_ALLOW_MAIN_PUSH';
+const ALLOW_UNTESTED_PUSH = 'SKARLET_KIT_ALLOW_UNTESTED_PUSH';
+const MAX_NAMED = 5;
 const PROTECTED = /^(main|master)$/;
 
 const SECRET_PATTERNS = [
@@ -140,23 +145,44 @@ function main() {
   }
 
   if (/\bgit\s+(?:-\S+\s+)*push\b/.test(command)) {
-    const branch = protectedPushTarget(command, cwd);
-    if (!branch) return;
-    const forced = /(?:^|\s)(?:--force(?!-with-lease)|-f)(?=\s|$)/.test(command);
-    if (forced) {
-      block(
-        `Blocked: force-push to ${branch}.\n\n` +
-        `This rewrites shared history: anyone who has pulled gets a conflicting tree, and commits that were only on the remote are lost.\n` +
-        `Push a branch and open a PR instead. Bypassing with ${BYPASS}=1 is the user's decision, not the agent's.`
-      );
-    }
-    if (!process.env[ALLOW_MAIN_PUSH]) {
-      block(
-        `Blocked: direct push to ${branch}.\n\n` +
-        `Changes land through a branch and a PR, so CI and review run before ${branch} moves.\n` +
-        `Push a branch (git push -u origin <branch>) and open a PR. For an exception the user asks for, such as the first push of a new repo, they can set ${ALLOW_MAIN_PUSH}=1.`
-      );
-    }
+    checkProtectedPush(command, cwd);
+    checkUntestedPush(command, event, cwd);
+  }
+}
+
+// Reason: the ledger only sees this session's file-tool edits, so a push with no such edits always passes.
+function checkUntestedPush(command, event, cwd) {
+  if (process.env[ALLOW_UNTESTED_PUSH] || !enabled('PUSH_GATE') || !event.session_id) return;
+  if (/--delete\b|(?:^|\s)-d(?=\s|$)|--tags\b/.test(command)) return;
+  const open = untested(event.session_id);
+  if (!open) return;
+  const names = open.files.slice(0, MAX_NAMED).map((f) => (f.startsWith(cwd) ? path.relative(cwd, f) : f));
+  const more = open.files.length > MAX_NAMED ? ` and ${open.files.length - MAX_NAMED} more` : '';
+  block(
+    `Blocked: code changed after the last passing test run in this session (${names.join(', ')}${more}).\n\n` +
+    (open.failedAfter ? `The last test run after those edits failed (${open.failedAfter}).\n` : '') +
+    `Run the unit tests that cover these files and the affected end-to-end flow, then push. ` +
+    `If the user decides to push untested code, they can set ${ALLOW_UNTESTED_PUSH}=1 or turn off the push_gate option of the plugin.`
+  );
+}
+
+function checkProtectedPush(command, cwd) {
+  const branch = protectedPushTarget(command, cwd);
+  if (!branch) return;
+  const forced = /(?:^|\s)(?:--force(?!-with-lease)|-f)(?=\s|$)/.test(command);
+  if (forced) {
+    block(
+      `Blocked: force-push to ${branch}.\n\n` +
+      `This rewrites shared history: anyone who has pulled gets a conflicting tree, and commits that were only on the remote are lost.\n` +
+      `Push a branch and open a PR instead. Bypassing with ${BYPASS}=1 is the user's decision, not the agent's.`
+    );
+  }
+  if (!process.env[ALLOW_MAIN_PUSH]) {
+    block(
+      `Blocked: direct push to ${branch}.\n\n` +
+      `Changes land through a branch and a PR, so CI and review run before ${branch} moves.\n` +
+      `Push a branch (git push -u origin <branch>) and open a PR. For an exception the user asks for, such as the first push of a new repo, they can set ${ALLOW_MAIN_PUSH}=1.`
+    );
   }
 }
 

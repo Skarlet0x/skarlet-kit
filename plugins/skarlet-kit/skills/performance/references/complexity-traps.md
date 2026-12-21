@@ -2,6 +2,8 @@
 
 In-memory algorithmic cost per language: the patterns that pass a test with 100 items and time out at 100,000. Query-level N+1, indexes and unbounded results are in `database-design` → `references/indexing-and-queries.md`; the measurement method (scaling runs, profiling) is in `profiling-methodology.md`; memory growth in `memory-and-gc.md`. Regex backtracking on untrusted input is a security finding: `security-gate`.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Decision rule
 - **Judge by the largest n the input can reach in production**, including growth over the product's life, not by the test fixture. n bounded by a constant (config keys, menu items, enum members, a page of 50) means the quadratic form is a note at most; n from user data, a table, an API response list, a directory or a file means treat it as unbounded *(derived)*.
 - **A quadratic pattern is a finding only when n is unbounded.** State the assumed n in the finding ("`orders` is per-customer, unbounded; at 10^5 this is 10^10 comparisons"), so the reviewer can disagree with the number instead of the principle.
@@ -20,7 +22,8 @@ In-memory algorithmic cost per language: the patterns that pass a test with 100 
 | Static data, nearest or range lookup | sort once, then binary search (`bisect`, `binary_search`, `bsearch`) | rebuilding a dict per query (Gorelick ch3) |
 | Positional access | array / `Vec` / list | linked list traversed by index |
 | Building a large string or sequence | collect parts, join or concat once | copy-per-step accumulation (Gorelick ch3, ch6) |
-| Count distinct at huge scale, approximate OK | HyperLogLog; Bloom filter for "probably seen" (Gorelick ch11) | a set holding billions of keys |
+| Count distinct at huge scale, approximate OK | HyperLogLog; Bloom filter for "probably seen" (Gorelick ch11); prefer the database's or Redis's implementation; neither can list its members, and a plain Bloom filter cannot delete *(derived)* | a set holding billions of keys |
+| Large input transformed step by step | generator pipeline (`itertools.islice`, `chain.from_iterable`, `takewhile`); `deque(maxlen=n)` for a sliding window (Gorelick ch5) | a list materialised between every step |
 
 Hash structures depend on the key: equal values must hash equally, and the hash must be well spread. A custom hash returning few distinct values turns O(1) into O(n) probing; objects with default identity hashing do not dedup equal values (Gorelick ch4).
 
@@ -30,14 +33,15 @@ Rows below are *(derived)* unless cited; they are widely known traps, not book c
 ### Python
 | Pattern | Cost | Fix |
 |---|---|---|
-| `x in lst`, `lst.index`, `lst.count`, `lst.remove(x)` inside a loop; `if x not in uniques: uniques.append(x)` | O(n·m); set version 252× faster in Gorelick's dedup case (Gorelick ch4) | `set`/`dict` built once; `dict.fromkeys(items)` to dedup in order |
-| `lst.pop(0)`, `lst.insert(0, x)`, `del lst[0]` as a queue | O(n) per op | `collections.deque` (Gorelick ch3) |
-| `bisect.insort` in a loop on a large list | O(n) shift per insert | batch then sort once, `heapq`, or a sorted container (Gorelick ch3) |
-| `acc = acc + [x]`, `sum(list_of_lists, [])`, tuple `+=`, `pd.concat` per row | copies the accumulator each step, O(n²) | `append`/`extend`, `itertools.chain.from_iterable`, collect then concat once (Gorelick ch3, ch6) |
-| `s += piece` building a large string | CPython's in-place trick is an implementation detail | `"".join(parts)` or `io.StringIO` |
+| **CT-PY-01** `x in lst`, `lst.index`, `lst.count`, `lst.remove(x)` inside a loop; `if x not in uniques: uniques.append(x)` | O(n·m); set version 252× faster in Gorelick's dedup case (Gorelick ch4) | `set`/`dict` built once; `dict.fromkeys(items)` to dedup in order |
+| **CT-PY-02** `lst.pop(0)`, `lst.insert(0, x)`, `del lst[0]` as a queue | O(n) per op | `collections.deque` (Gorelick ch3) |
+| **CT-PY-03** `bisect.insort` in a loop on a large list | O(n) shift per insert | batch then sort once, `heapq`, or a sorted container (Gorelick ch3) |
+| **CT-PY-04** `acc = acc + [x]`, `sum(list_of_lists, [])`, tuple `+=`, `pd.concat` per row | copies the accumulator each step, O(n²) | `append`/`extend`, `itertools.chain.from_iterable`, collect then concat once (Gorelick ch3, ch6) |
+| **CT-PY-05** `s += piece` building a large string | CPython's in-place trick is an implementation detail | `"".join(parts)` or `io.StringIO` |
 | Recursion on slices `f(lst[1:])` | a copy per call, O(n²) | pass indices |
 | `sorted(x)[0]`, `sorted(x)[:k]` | O(n log n) | `min`/`max`, `heapq.nsmallest`/`nlargest` (3.14 adds `heapify_max` and friends) |
-| `df.iterrows()`, `apply(axis=1)` on large frames | per-row interpreter cost | vectorised column operations; build the frame once |
+| **CT-PY-08** `df.iterrows()`, `apply(axis=1)`, `df.iloc[i]` in a loop on large frames | per-row interpreter cost; Gorelick's timings rank `iloc` slowest, then `iterrows`, `apply`, `apply(raw=True)` (ch6) | vectorised column operations first; if a row function is unavoidable, `apply(raw=True)` passes NumPy arrays and is much faster, and `itertuples` beats `iterrows`, which also loses dtypes (pandas docs); build the frame once |
+| **CT-PY-13** `np.vectorize(f)`, or `for i in range(len(arr))` over a NumPy array | `np.vectorize` "is essentially a for loop" (NumPy docs); each element access boxes a Python object | array expressions and ufuncs; compile the loop (`compiled-hot-paths.md`) when no array form exists |
 | Custom `__hash__` on few fields or low entropy; `__eq__` without `__hash__` | O(n) probing; unhashable or no dedup | hash exactly the fields `__eq__` compares; `@dataclass(frozen=True)` (Gorelick ch4) |
 | `set(lst)`/`dict(...)` rebuilt inside a function called per item | O(n) per call | build once outside, pass it in (Gorelick ch4 Detect) |
 | Recursive DFS over data-sized input | `RecursionError` near depth 1000 | explicit stack |
@@ -45,49 +49,61 @@ Rows below are *(derived)* unless cited; they are widely known traps, not book c
 ### JavaScript / TypeScript
 | Pattern | Cost | Fix |
 |---|---|---|
-| `arr.includes`/`indexOf`/`find` inside `map`/`filter`/`forEach` | O(n·m) | `new Set(arr)` or `new Map(arr.map(o => [o.id, o]))` once |
-| `reduce((acc, x) => ({ ...acc, [x.id]: x }), {})`, `[...acc, x]` | copies the accumulator each step, O(n²) | mutate a local accumulator, `Object.fromEntries`, `Map.groupBy`/`Object.groupBy` (ES2024) |
+| **CT-JS-01** `arr.includes`/`indexOf`/`find` inside `map`/`filter`/`forEach` | O(n·m) | `new Set(arr)` or `new Map(arr.map(o => [o.id, o]))` once |
+| **CT-JS-02** `reduce((acc, x) => ({ ...acc, [x.id]: x }), {})`, `[...acc, x]` | copies the accumulator each step, O(n²) | mutate a local accumulator, `Object.fromEntries`, `Map.groupBy`/`Object.groupBy` (ES2024) |
 | `shift()`/`unshift()`/`splice(0, 1)` as a queue on large arrays | O(n) re-index | head index, ring buffer |
 | Object as a dynamic map with user keys; `delete` in hot paths | prototype keys, dictionary-mode slowdown | `Map`/`Set`; `Object.create(null)` if an object is required |
 | `JSON.parse(JSON.stringify(x))` or `structuredClone` per event | O(size) per call | update the changed path only |
 | Lookup with `find` per row on every render | O(n·m) per render | derive a `Map` once (memoised on its inputs) |
-| `await` inside a loop over independent items | n serial round trips | bounded concurrency (`concurrency` skill) |
+| **CT-JS-07** `await` inside a loop over independent items | n serial round trips | bounded concurrency (`concurrency` skill); keep the loop when order matters, a rate limit applies, or each call depends on the last |
+| **CT-JS-09** `new RegExp(...)` inside a loop | compiled per iteration | build it once outside the loop |
 | String `+=` in a loop | fine in modern engines; the "use join" advice is stale | leave it unless a profile disagrees |
 
 ### Rust
 | Pattern | Cost | Fix |
 |---|---|---|
-| `v.contains(&x)`, `iter().position(..)` inside a loop | O(n·m) | `HashSet`/`HashMap`; `BTreeSet` for order or ranges |
-| `v.remove(0)`, `v.insert(0, x)` as a FIFO | O(n) shift | `VecDeque`; `swap_remove` when order does not matter |
-| `s.chars().nth(i)` or `.chars().count()` per iteration | O(n) each | iterate once with `char_indices`; collect to `Vec<char>` for random access |
+| **CT-RS-01** `v.contains(&x)`, `iter().position(..)` inside a loop | O(n·m) | `HashSet`/`HashMap`; `BTreeSet` for order or ranges |
+| **CT-RS-02** `v.remove(0)`, `v.insert(0, x)` as a FIFO | O(n) shift | `VecDeque`; `swap_remove` when order does not matter |
+| **CT-RS-03** `s.chars().nth(i)` or `.chars().count()` per iteration | O(n) each | iterate once with `char_indices`; collect to `Vec<char>` for random access |
 | `.clone()`, `to_string()`, `format!` in the hot loop | allocation per iteration | borrow; reuse a buffer (`clear()` then `push_str`); `with_capacity` |
 | `collect::<Vec<_>>()` between iterator stages | extra allocation and pass | keep the chain lazy, collect once |
 | `remove` in a loop instead of `retain` | O(n²) | `retain`/`retain_mut` |
-| `LinkedList` for "O(1) insert" | cache-hostile, slower than `Vec` almost always | `Vec`/`VecDeque`; arena with indices for graphs (`memory-and-gc.md`) |
+| **CT-RS-07** `LinkedList` for "O(1) insert" | cache-hostile, slower than `Vec` almost always | `Vec`/`VecDeque`; arena with indices for graphs (`memory-and-gc.md`) |
+| **CT-RS-09** `Regex::new` inside a loop or per call | compiles the automaton each time | compile once (a `static` with `LazyLock`, or pass it in) |
 | Default `HashMap` hasher on small integer keys in a measured hot path | SipHash constants (deliberate, HashDoS resistance) | faster hasher only when keys are not attacker-controlled and a profile shows hashing |
 
 ### Kotlin
 | Pattern | Cost | Fix |
 |---|---|---|
-| `list.contains(x)` / `indexOf` / `any { }` inside a loop | O(n·m) | `toHashSet()` / `associateBy { it.id }` once |
-| `list = list + item` or `+=` on a read-only `List` var in a loop | copies each step, O(n²) | `buildList { }` or a `MutableList` |
-| `removeAt(0)` on `ArrayList` as a queue | O(n) shift | `ArrayDeque` |
+| **CT-KT-01** `list.contains(x)` / `indexOf` / `any { }` inside a loop | O(n·m) | `toHashSet()` / `associateBy { it.id }` once |
+| **CT-KT-02** `list = list + item` or `+=` on a read-only `List` var in a loop | copies each step, O(n²) | `buildList { }` or a `MutableList` |
+| **CT-KT-03** `removeAt(0)` on `ArrayList` as a queue | O(n) shift | `ArrayDeque` |
 | Long `map`/`filter` chains on large collections | an intermediate list per stage | `asSequence()` for large or short-circuiting chains |
 
 ### C
 | Pattern | Cost | Fix |
 |---|---|---|
-| `for (i = 0; i < strlen(s); i++)` | rescans per iteration, O(n²) unless the compiler proves `s` unchanged | hoist the length, or test `s[i] != '\0'` |
-| Repeated `strcat` onto one buffer | rescans from the start each time; overflow risk | keep an end pointer and tracked length |
-| `realloc(p, len + 1)` per appended element | O(n) copy per element | geometric capacity growth |
+| **CT-C-01** `for (i = 0; i < strlen(s); i++)` | rescans per iteration, O(n²) unless the compiler proves `s` unchanged | hoist the length, or test `s[i] != '\0'` |
+| **CT-C-02** Repeated `strcat` onto one buffer | rescans from the start each time; overflow risk | keep an end pointer and tracked length |
+| **CT-C-03** `realloc(p, len + 1)` per appended element | O(n) copy per element | geometric capacity growth |
 | Linear scan of a struct array by key inside another loop | O(n·m) | sort once and `bsearch`, or a hash table |
 | `memmove` to insert at the front per item | O(n) per insert | grow from the back, ring buffer, or batch |
+
+### C++
+| Pattern | Cost | Fix |
+|---|---|---|
+| **CT-CPP-01** `std::endl` in a loop | flushes the stream every line; "may significantly degrade output performance" (cppreference) | `'\n'`, flush once at the end |
+| **CT-CPP-02** `std::regex` constructed in a loop or per call | compiles the pattern each time | construct once and reuse |
+| `push_back` in a loop with a known final size and no `reserve` | repeated reallocation and copying | `reserve(n)` once before the loop; not before every `push_back`, which makes growth linear (cppreference) |
+| Large type passed by value to a function that only reads it | a copy per call | `const T&` for types larger than about two pointers (C++ Core Guidelines F.16) |
+| `std::unordered_map` filled with a known number of keys | rehashing as it grows | `reserve(count)` first |
 
 ## Correctness traps among the speed traps
 - **JS `arr.sort()` without a comparator sorts numbers as strings** (`[10, 9, 1].sort()` → `[1, 10, 9]`). Use `(a, b) => a - b`; `sort` is stable since ES2019 and mutates in place, `toSorted` (ES2023) copies.
 - **Rust `binary_search` on unsorted data** returns an arbitrary answer without error; **`dedup` removes only adjacent duplicates**, so unsorted input keeps repeats. Sort first or use a set. Since Rust 1.81 `sort`/`sort_by` may panic when the comparator is not a total order (floats with NaN: use `total_cmp`).
 - **C comparators written as `return a - b`** overflow for large or mixed-sign ints and break `qsort`; use `(a > b) - (a < b)`. Python `bisect` on unsorted data and C `bsearch` share the silent-wrong-answer failure.
 - **Mutating a collection while iterating it**: Python lists skip elements silently, dicts and sets raise; JS `splice` in `forEach` skips; Kotlin throws `ConcurrentModificationException`; Rust rejects it at compile time. Build a new collection or use `retain`/`filter`/`removeIf` (Contieri 13.5).
+- **`itertools.groupby` groups only adjacent equal keys**: unsorted input yields the same key several times. Sort by the key first (Python docs).
 - **Hash iteration order**: Rust `HashMap` and Python sets of strings vary per run (hash randomisation); output, tests and cache keys built from them are nondeterministic. Sort, or use an ordered structure (Contieri 20.6).
 
 ## Detect

@@ -64,7 +64,7 @@ All three are read-only by instruction (their tool set includes Bash, so this is
 
 ## Hooks
 
-Two hooks.
+Six hooks. The four that read code and tests are on by default, and each turns off with a plugin option (`/config`, or the dialog when the plugin is enabled): `code_guide`, `test_gate`, `push_gate` (the untested-push check in `git-guard`), `test_guard`.
 
 `skill-router`, on `UserPromptSubmit`, closes the gap between *installed* and *used*. A skill's description alone often doesn't make the model load it: it answers from memory instead. The router matches the prompt against one keyword pattern per skill and adds a short reminder naming up to four matching skills, telling the model to load the ones that apply before it plans. It says nothing when nothing matches, and never blocks a prompt. A test fails if a skill has no route, so a new skill can't be forgotten.
 
@@ -73,8 +73,15 @@ Two hooks.
 - **Blocks a commit** whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI/Hugging Face token, a service-role JWT, or a staged `.env`. `.env.example` and friends pass. `git commit -am` is scanned too, since `-a` otherwise sweeps past a staged-only check.
 - **Blocks a push to `main`/`master`.** Every change lands through a branch and a PR, so CI runs before `main` moves. For a one-off the user wants, such as a new repo's first push, set `SKARLET_KIT_ALLOW_MAIN_PUSH=1`.
 - **Blocks a force-push to `main`/`master`** even with that variable set. `--force-with-lease` and force-pushing any other branch are allowed.
+- **Blocks a push while code is untested:** when this session changed code after its last passing test run. Tag-only and delete pushes pass. The user can set `SKARLET_KIT_ALLOW_UNTESTED_PUSH=1` or turn off `push_gate`.
 
-All are deliberately high-precision: a guard that cries wolf gets bypassed permanently, which is worse than no guard. `SKARLET_KIT_SKIP_GIT_GUARD=1` bypasses every check for the genuine exception, such as a fixture holding a deliberately fake key. The block messages leave both escapes to the user rather than inviting the agent to set them. Tests for both hooks: `node --test plugins/skarlet-kit/hooks/test/git-guard.test.mjs plugins/skarlet-kit/hooks/test/skill-router.test.mjs` (name the files; passing the directory fails on Windows).
+`code-guide`, after each Edit, Write or MultiEdit, reads the changed lines and cites the rule a line likely breaks, by ID and reference path: a membership test on a list inside a loop, `pop(0)` on a list, `iterrows`, a blocking call inside an async function, an `await` per item, uncapped `Promise.all` or `asyncio.gather` fan-out, a fire-and-forget task, a query or request per item, a swallowed exception, a weak or float-exact assertion, a fixed sleep or a real host in a test, and about sixty more across Python, JavaScript/TypeScript, Rust, Kotlin, C and C++. When the project has ruff or oxlint installed, their matching rules are added. At most three notes per edit, each once per rule and file per session; lines marked `noqa`, `eslint-disable` or `NOLINT` are skipped. It never blocks: the note asks Claude to read the rule and apply it where the input can grow.
+
+`work-ledger` records each code and test edit and each test run. `test-gate`, when Claude or a subagent finishes, stops it once if code changed after the last passing run and asks for the tests or a stated reason none apply; the second attempt to stop passes.
+
+`test-guard`, before an edit to a test file, asks the user when the edit removes assertions or adds a skip or focus marker (`it.skip`, `.only`, `@pytest.mark.xfail`, `#[ignore]`, `@Disabled`).
+
+All are deliberately high-precision: a guard that cries wolf gets bypassed permanently, which is worse than no guard. `SKARLET_KIT_SKIP_GIT_GUARD=1` bypasses every check for the genuine exception, such as a fixture holding a deliberately fake key. The block messages leave both escapes to the user rather than inviting the agent to set them. Tests: `node --test plugins/skarlet-kit/hooks/test/git-guard.test.mjs plugins/skarlet-kit/hooks/test/skill-router.test.mjs plugins/skarlet-kit/hooks/test/code-guide.test.mjs plugins/skarlet-kit/hooks/test/test-controls.test.mjs` (name the files; passing the directory fails on Windows). Trigger evals: `claude plugin eval plugins/skarlet-kit --runs 1 --ablation none --no-publish`; each run costs credits.
 
 The service-role JWT check decodes the payload rather than matching the literal claim, so the patterns in the script never match the script itself — the guard can be committed by the repo it guards.
 

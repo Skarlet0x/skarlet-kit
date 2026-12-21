@@ -1,14 +1,16 @@
 # Performance techniques by layer
 Apply only after profiling names the layer. Order within each layer = payoff order. Related: `database-design`, `frontend-data-layer`, `web-standards`. Sources: Kleppmann ch1-2; Fregly ch5, 13, 16; Huyen ch9/10; kit's previous skill.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Cross-layer ordering
 Do less work > do it fewer times (batch, cache) > do it in parallel > do it closer > do it faster. Fewer round trips beats faster round trips. Work moves to where data lives (filter/sort/aggregate in the database, not the client).
 
 ## Network round trips
 - **Parallelise independent awaits** (gather-all). Pays when calls are independent and each costs RTT; often the biggest single win. Cap concurrency; respect rate limits. Pitfall: parallelising dependent calls changes semantics; partial failure handling needs per-call error paths.
-- **Batch / one request fetches everything needed** (aggregate endpoint, `IN (...)`, bulk write, GraphQL-style field selection). Pays at high RTT (mobile, cross-region). Avoid when payload then exceeds need; cap batch size.
+- **PT-01** **Batch / one request fetches everything needed** (aggregate endpoint, `IN (...)`, bulk write, GraphQL-style field selection). Pays at high RTT (mobile, cross-region). Avoid when payload then exceeds need; cap batch size.
 - **Remove sequential dependency**: preload on intent (hover, route prediction), start fetch before render, embed data needed at first paint in the HTML.
-- **Reuse connections**: keep-alive, connection pool, HTTP/2 multiplexing; create clients/sessions/handles once, not per call (Fregly ch4: per-call setup cost 100x steady state). Cold TLS+DNS cost matters on serverless; pre-warm or pool.
+- **PT-02** **Reuse connections**: keep-alive, connection pool, HTTP/2 multiplexing; create clients/sessions/handles once, not per call. Python: `requests.Session` (no default timeout, so set one), `httpx.Client`/`AsyncClient` (defaults: 100 connections, 20 kept alive, 5 s timeout), one `aiohttp.ClientSession` per application (its connector allows 100 connections and no per-host limit by default); JavaScript: one database or SDK client per process, not per request (Fregly ch4: per-call setup cost 100x steady state). Cold TLS+DNS cost matters on serverless; pre-warm or pool.
 - **Colocate** compute and data (same region); an edge function calling a far database pays RTT per query. Cross-continent RTT ~150 ms x N queries is the page time.
 - **Compression** (text content types), efficient encodings, delta responses, conditional requests (ETag/304).
 - **Fan-out control**: a request waiting on N backends is as slow as the slowest; reduce N, hedge slowest only at measured benefit, set timeouts and degrade gracefully (Kleppmann ch2).
@@ -18,7 +20,7 @@ Do less work > do it fewer times (batch, cache) > do it in parallel > do it clos
 ## Queries and data access
 - Look at the actual plan with real row counts. Fix in order: N+1 -> missing/unusable index (function on column, type mismatch, leading wildcard) -> unbounded results -> selecting unneeded columns -> over-fetched joins -> locking.
 - **Pagination**: keyset over offset past a few thousand rows; stable order key; total counts are a separate (maybe approximate) query.
-- **Batch writes** (multi-row insert, upsert) over per-row; keep transactions short; avoid hot-row contention.
+- **PT-03** **Batch writes** (multi-row insert, upsert) over per-row: psycopg `executemany` (pipelined since 3.1) or `COPY`; Django `bulk_create`/`bulk_update` (they skip `save()` and signals); SQLAlchemy `session.execute(insert(Model), [dicts])`; Prisma `createMany`; keep transactions short; avoid hot-row contention.
 - **Materialised/derived data**: trade write work and staleness for cheap reads; decide which derived writes may be dropped or sampled vs must deliver (Kleppmann ch2 timelines case). Pays when read:write ratio is high and staleness tolerable.
 - Indexes: each costs writes, storage and planner choice; add only for observed filter/sort/join; verify the plan uses it and the p95 improves; drop unused.
 - Pool sizing: connections are a scarce resource; many serverless instances x pool size can exhaust the database; use a pooler.
@@ -30,7 +32,8 @@ Do less work > do it fewer times (batch, cache) > do it in parallel > do it clos
 - Define before adding: key (includes user/tenant if output depends on them; leaks of one user's cached answer to another are a documented failure, Huyen ch10), TTL or invalidation trigger, max size and eviction, stampede protection (single-flight, jitter), cold-cache behaviour.
 - Never cache outputs generated from per-user data under a shared key. Never cache errors without short TTL.
 - LLM caches: provider prompt caching needs a byte-identical stable prefix (static content first, variable last); exact-match cache is safe; semantic cache needs measured hit and wrong-hit rates and a tuned threshold, else skip (Huyen ch9/10).
-- Memoisation: only measured hot pure functions; hooks-style memo has its own cost.
+- Memoisation: only measured hot pure functions; hooks-style memo has its own cost. Python `lru_cache` limits: `memory-and-gc.md` (MG-PY-01, MG-PY-02).
+- Logging in hot paths: pass arguments instead of formatting (`log.debug("row %s", row)`), since formatting is deferred until a record is emitted, and guard expensive arguments with `isEnabledFor` (Python logging HOWTO).
 - Verify: hit ratio, p95 hit vs miss, staleness incidents = 0, cold start acceptable.
 
 ### Preemptive caching: fill before the request

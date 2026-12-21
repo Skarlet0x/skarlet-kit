@@ -2,6 +2,8 @@
 
 Which mechanism fits which work, what sharing costs, and how to keep producers from outrunning consumers. Runtime specifics are in `per-language.md`; async control flow in `async-and-cancellation.md`; database isolation and row locks in `database-design` → `references/transactions-and-concurrency.md`.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Vocabulary that decides the fix
 - **Concurrency** is structure (several things in progress); **parallelism** is execution (several things on cores at once). An event loop is concurrent and not parallel.
 - **Data race:** two threads access one memory location, at least one writes, without synchronisation. Undefined behaviour in C, C++ and unsafe Rust; impossible in safe Rust (Rustonomicon, Races).
@@ -14,6 +16,13 @@ Which mechanism fits which work, what sharing costs, and how to keep producers f
 - **CPU-bound:** spread over cores with native data parallelism, processes, or threads in a runtime without a global lock.
 - **Memory-bound** (streaming over large arrays): more threads add contention for the same bandwidth; reduce bytes moved first (`performance` → `references/memory-and-gc.md`).
 - **Mixed:** a pool of processes or CPU workers, each fed by, or feeding, an event loop for the I/O (Gorelick ch8, ch9).
+
+### Python: asyncio, threads or processes
+1. Measure wall time against CPU time first. Gorelick's serial crawler spent most of its time waiting, which is the case async helps (ch8).
+2. Hundreds or thousands of concurrent waits with async-capable libraries: asyncio, one shared client per application (`httpx.AsyncClient`, `aiohttp.ClientSession`), a `Semaphore` or the client's connection limit as the cap, and `as_completed` (an async iterator since 3.13) to handle results as they arrive.
+3. Tens of concurrent waits through blocking libraries (a sync DB driver, an SDK without async): a bounded `ThreadPoolExecutor`; rewriting to async buys little at that scale *(derived)*.
+4. CPU time comparable to wait time: processes, or native code that releases the GIL; the event loop stays for I/O (point 2) and hands CPU work to the pool.
+5. A fixed batch: `pool.map` with a chunk size. A queue of workers pays only when tasks arrive over time or take a sizeable fraction of a second each (Gorelick ch9).
 
 ## Mechanisms
 | Mechanism | Gives | Costs | Fits |
@@ -63,7 +72,7 @@ Across processes the measured cost order, slowest first, was: external server (R
 
 ## Backpressure and bounded queues
 - **Every queue has a maximum** and a decided behaviour when full: block the producer (default for in-process pipelines), reject fast with a retryable error (servers), drop oldest or newest with a counter (telemetry, UI updates), or spill to disk (durable pipelines).
-- **Fan-out has a cap:** a semaphore around the I/O section, or a fixed number of worker tasks pulling from a bounded queue (Gorelick ch8). Launch-everything APIs hide the absence of a cap: `Promise.all(items.map(fetch))`, `asyncio.gather(*coros)`, `Executor.map` (which submits the whole input up front; Python 3.14 adds `buffersize`), unbounded tokio channels, Kotlin `Channel.UNLIMITED`.
+- **CM-01** **Fan-out has a cap:** a semaphore around the I/O section, or a fixed number of worker tasks pulling from a bounded queue (Gorelick ch8). Launch-everything APIs hide the absence of a cap: `Promise.all(items.map(fetch))`, `asyncio.gather(*coros)`, `Executor.map` (which submits the whole input up front; Python 3.14 adds `buffersize`), unbounded tokio channels, Kotlin `Channel.UNLIMITED`.
 - **Respect the transport's own signal:** Node `writable.write()` returning `false` means wait for `drain`, and `stream.pipeline` does this for you; reactive streams and Kotlin `Flow` suspend the producer when the buffer is full.
 - **Queue collapse cascade:** a stalled consumer lets its queue fill, the host runs out of memory, upstream stages fail to hand off and crash, and the first queue fills with data that is later discarded (Gorelick ch10). Each queue needs a bound, an alert on consumer liveness and on the age of the oldest item (not only depth), and a written answer to "what happens when this is full".
 - **Plan catch-up:** after an hour of backlog, how long until the system is current, and is there capacity for it? (Gorelick ch10.)
