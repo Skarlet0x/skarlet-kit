@@ -119,6 +119,34 @@ test('caching and async patterns do not match lookalikes', () => {
   assert.ok(!matchSkills('write the summary asynchronously to the team').includes('concurrency'));
 });
 
+// Reason: the trigger evals measure whether a prompt loads its skill; the router is the cheap half of that, so
+// every eval prompt must at least name the skill its grader expects. The first run missed three of twelve.
+test('every trigger eval prompt routes to the skill its grader expects', () => {
+  const evals = path.resolve(here, '../../evals');
+  for (const name of fs.readdirSync(evals)) {
+    const graders = path.join(evals, name, 'graders');
+    if (!fs.existsSync(graders)) continue;
+    const prompt = fs.readFileSync(path.join(evals, name, 'prompt.md'), 'utf8').split(/^---\s*$/m).slice(2).join('---').trim();
+    for (const g of fs.readdirSync(graders)) {
+      const m = /\(\?:\[\\w-\]\+:\)\?([\w-]+)"/.exec(fs.readFileSync(path.join(graders, g), 'utf8'));
+      if (m) assert.ok(matchSkills(prompt).includes(m[1]), `${name}: expected ${m[1]}, got ${matchSkills(prompt).join(', ') || 'nothing'}`);
+    }
+  }
+});
+
+test('performance words do not route to monitoring', () => {
+  assert.ok(!matchSkills('the report is the slowest step of the job').includes('monitoring-alerting'));
+  assert.ok(matchSkills('define SLOs and an error budget for checkout').includes('monitoring-alerting'));
+  assert.ok(!matchSkills('show the user profile page with their avatar').includes('performance'));
+  assert.ok(matchSkills('profile this function, it is the hot path').includes('performance'));
+});
+
+test('a 429 routes to concurrency only as an HTTP status', () => {
+  assert.ok(matchSkills('the API returns 429 when we send everything at once').includes('concurrency'));
+  assert.ok(matchSkills('we keep getting HTTP 429 from the payment provider').includes('concurrency'));
+  assert.ok(!matchSkills('see issue 429 in the tracker for the details').includes('concurrency'));
+});
+
 test('stays quiet on short or unrelated prompts', () => {
   assert.deepEqual(matchSkills('ok'), []);
   assert.deepEqual(matchSkills('thanks, that looks good to me'), []);
