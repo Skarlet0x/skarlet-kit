@@ -80,6 +80,9 @@ Notebook basics (restart-run-all, seeds, as-of date, extract to module) are in S
 | Spike at 0 in a metric | value_counts of 0 vs null | sentinel zero (e.g. last-session time recorded as 0) -> null it |
 | Trend breaks on one date | plot daily counts; compare pipeline/deploy dates | upstream change not analysis finding -> check lineage before explaining |
 | Prod data in committed fixture | grep fixtures/CSV for emails/ids | privacy breach -> remove, rotate history, synthesise |
+| Published figure has no script in git | for each figure in the docs, find the committed script that prints it; `git check-ignore` the scripts that do | code in an ignored data folder or a deleted notebook -> move under `src/`, test, regenerate |
+| Same figure differs between two docs | grep the number and its neighbours across docs; compare denominators | retyped on different bases -> one script prints it, docs quote that output |
+| Free-text data columns printed in a session or log | grep transcripts and logs for note/comment fields | values leaked -> inspect by keys and lengths only |
 | Percentiles averaged | grep `mean(p95)`/avg of percentile columns | invalid -> recompute from raw or histograms |
 
 ## Pitfalls

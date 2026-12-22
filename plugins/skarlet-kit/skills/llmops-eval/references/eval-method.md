@@ -60,7 +60,8 @@ Gates: `SKILL.md` Evals before iteration; number claims: `performance` → `refe
 **Paraphrase groups:** cases in groups; order invariants (confirm before write, photo before refund) asserted on all members (Albada ch9).
 **Leakage:** no eval input in prompt, few-shot, or judge prompt. Mechanical check on every commit (normalise whitespace/case; fail on verbatim hit in prompt dirs). Most common silent CI invalidator (S&H ch9).
 **Hygiene:** dedupe; split manifest; datasheet per set; production-derived cases are personal data (pseudonymise, record source) *(derived)*; eval set private if real user data.
-**Eval run record:** dataset version, rubric version, judge model + prompt hash + sampling, prompt/model/index versions (Huyen ch4).
+**Eval run record:** dataset version, rubric version, judge model + prompt hash + sampling, prompt/model/index versions (Huyen ch4). Record the model id the provider says it served, not the one requested; a router that returns only the alias makes reruns incomparable, so the docs say so.
+**Truth corrections:** every judge verdict, label fix and manual check that changed the truth is exported per case and field without values, with who or what decided; scores that rest on corrections say how many *(derived)*.
 **Errored, timed-out, skipped cases count as failures; the report prints the count.** Swallowed exceptions inflate averages (Albada ch9).
 **Synthetic-data warning:** recall on synthetic QA looks great, users still suffer → add 20-30 real queries (S&H ch7). Synthetic skews extractive; misses multi-hop/judgment.
 
@@ -127,6 +128,8 @@ Gates: `SKILL.md` Evals before iteration; number claims: `performance` → `refe
 | Expected values hard-coded in two places | diff fixture vs expected files | drift → generate from fixture |
 | Golden set unchanged for months, prod bugs not in it | compare bug tracker to golden cases | stale set → one case per fixed bug |
 | CI green but users complain | compare CI pass rate to production sampled rate | smoke test mistaken for quality → production eval |
+| Docs give eval commands nobody ran | diff README commands against the run manifests' recorded arguments | written from memory -> copy from manifests, run once |
+| Score depends on corrections a reader cannot see | count judge verdicts and label fixes per set; look for them in git | hidden truth -> values-free corrections export |
 | No prompt/model/index version on stored outputs | inspect trace schema | cannot attribute → add version columns |
 
 ## Pitfalls
