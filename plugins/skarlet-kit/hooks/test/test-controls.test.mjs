@@ -114,7 +114,7 @@ function testFile(content) {
   return file;
 }
 
-const pre = (tool_input) => guard.decide({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input });
+const pre = (tool_input) => guard.decide({ session_id: sid, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input });
 
 test('guard stops an edit that removes assertions from a test', () => {
   const out = pre({ file_path: '/r/tests/test_cart.py', old_string: '    assert total == 3\n    assert count == 1\n', new_string: '    assert total\n' });
@@ -145,7 +145,7 @@ test('guard stays quiet for added assertions, product code and comments', () => 
 
 test('guard compares a whole-file write with the file on disk', () => {
   const file = testFile('def test_a():\n    assert a == 1\n    assert b == 2\n');
-  const out = guard.decide({ tool_name: 'Write', tool_input: { file_path: file, content: 'def test_a():\n    assert a == 1\n' } });
+  const out = guard.decide({ session_id: sid, tool_name: 'Write', tool_input: { file_path: file, content: 'def test_a():\n    assert a == 1\n' } });
   assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
   assert.equal(guard.decide({ tool_name: 'Write', tool_input: { file_path: file + '.new.py', content: 'def test_a():\n    pass\n' } }), null);
 });
@@ -347,6 +347,67 @@ test('a successful push starts a new round of review, a failed one does not', ()
   handle({ session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git -C /r push -u origin feat/x' }, tool_response: { stdout: '' } });
   edit('/r/src/app.py');
   assert.deepEqual(unreviewed(sid), ['/r/src/app.py']);
+});
+
+const did = (command, cwd) => handle({ session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout: '' }, cwd });
+
+test('only a push of this repository\'s code starts a new round', () => {
+  const dir = repo('feat/x');
+  const app = path.join(dir, 'app.py');
+  edit(app);
+  for (const line of ['git push --tags', 'git push origin --delete old', 'git commit -m "block git push until reviewed"', 'git push --dry-run']) did(line, dir);
+  did('git push', repo('feat/y'));
+  assert.deepEqual(unreviewed(sid, dir), [app]);
+  did('git push -u origin feat/x', dir);
+  assert.deepEqual(unreviewed(sid, dir), []);
+});
+
+test('a push is judged on the files of its own repository', () => {
+  const dir = repo('feat/x');
+  edit(path.join(repo('feat/y'), 'probe.py'));
+  assert.equal(push('git push', dir, { CLAUDE_PLUGIN_OPTION_REVIEW_GATE: '' }), 0);
+  edit(path.join(dir, 'app.py'));
+  assert.equal(push('git push', dir), 2);
+});
+
+test('a shell change after a tool edit was tested, and one from before a resume, still count', () => {
+  const dir = repo('feat/x');
+  const app = path.join(dir, 'app.py');
+  handle({ session_id: sid, hook_event_name: 'SessionStart' });
+  fs.writeFileSync(app, 'x = 1');
+  touch(app, -1000);
+  edit(app);
+  run('pytest', '3 passed');
+  assert.equal(untested(sid, undefined, dir), null);
+  touch(app, 1000);
+  assert.deepEqual(untested(sid, undefined, dir).files.map((f) => path.basename(f)), ['app.py']);
+  handle({ session_id: sid, hook_event_name: 'SessionStart', source: 'resume' });
+  assert.ok(untested(sid, undefined, dir));
+});
+
+test('a review covers the shell changes it could see, and a plan review covers none', () => {
+  const dir = repo('feat/x');
+  handle({ session_id: sid, hook_event_name: 'SessionStart' });
+  const change = (name) => {
+    fs.writeFileSync(path.join(dir, name), 'x = 1');
+    touch(path.join(dir, name), 1000);
+  };
+  const review = (agent_type) => handle({ session_id: sid, hook_event_name: 'SubagentStop', agent_id: 'r', agent_type, cwd: dir });
+  const names = () => unreviewed(sid, dir).map((f) => path.basename(f));
+  review('skarlet-kit:code-reviewer');
+  change('a.py');
+  assert.deepEqual(names(), ['a.py'], 'a review from before the code says nothing about it');
+  review('skarlet-kit:architecture-reviewer');
+  assert.deepEqual(names(), ['a.py']);
+  review('skarlet-kit:code-reviewer');
+  assert.deepEqual(names(), []);
+  change('b.py');
+  assert.deepEqual(names(), ['b.py']);
+});
+
+test('guard lets an edit pass when it cannot remember that it stopped it', () => {
+  const event = { tool_name: 'Edit', tool_input: { file_path: '/r/tests/test_cart.py', old_string: 'assert a == 1', new_string: '' } };
+  assert.equal(guard.decide(event), null);
 });
 
 test('git-guard blocks an unreviewed push, and the option turns that off', () => {

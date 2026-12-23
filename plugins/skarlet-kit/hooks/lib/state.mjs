@@ -5,6 +5,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Reason: on Windows a program is looked up in the working directory first, so a repository could supply its own git.exe.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';
 
 const MAX_BYTES = 512 * 1024;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -66,6 +70,15 @@ export function read(sessionId, kind) {
     } catch {}
   }
   return out;
+}
+
+// Whether a module was started as the script. Reason: through a link, argv keeps the link and import.meta.url does not.
+export function isMain(url) {
+  try {
+    return fs.realpathSync(process.argv[1]) === fileURLToPath(url);
+  } catch {
+    return false;
+  }
 }
 
 // Reads the hook's JSON input from stdin; null when it is missing or malformed.

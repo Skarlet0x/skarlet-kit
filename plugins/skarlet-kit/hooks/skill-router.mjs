@@ -4,8 +4,7 @@
 // Reason: never block or fail a prompt; any error ends silently with exit 0.
 
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/state.mjs';
 
 const PLUGIN = 'skarlet-kit';
 
@@ -149,7 +148,7 @@ function main() {
   );
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try {
     main();
   } catch {

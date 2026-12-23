@@ -5,8 +5,7 @@
 // Reason: never fail; any error ends silently with exit 0 and the agent stops normally.
 
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { readEvent, enabled } from './lib/state.mjs';
+import { readEvent, enabled, isMain } from './lib/state.mjs';
 import { untested, gateFired, markGate } from './lib/ledger.mjs';
 
 const MAX_FILES = 6;
@@ -33,7 +32,7 @@ export function decide(event) {
   return { decision: 'block', reason };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try {
     if (enabled('TEST_GATE')) {
       const out = decide(readEvent());

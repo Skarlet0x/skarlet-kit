@@ -26,7 +26,7 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - Each stage is independently reversible; keep the old representation until the new one is verified (DDIA ch13). Minimising irreversibility is what lets you move fast.
 - Rename = add new, copy, switch, drop old. Never `alter … rename` while old code runs.
 - Type change = new column + backfill + swap; in-place rewrite copies the table.
-- **Code inside the database is running code too.** Functions, triggers, views and policies that name the column break at call time, not when the migration runs. Before a rename or type change, search the catalog for the name (`pg_proc.prosrc`, `pg_views`, `pg_policies`); after it, replay all migrations from empty, run a static check over every function (`plpgsql_check` on Postgres), and call each write path once per role. Recreating a function can also reset who may execute it, so compare grants with a committed list.
+- **Code inside the database is running code too.** A function body stored as text keeps the old name and breaks when it is called, not when the migration runs; trigger functions included. (On Postgres, views, policies and `BEGIN ATOMIC` functions follow a rename, but they block a type change or a drop.) Before the change, search the function bodies for the name (`pg_proc.prosrc`); after it, replay all migrations from empty, run a static check over every function (`plpgsql_check` on Postgres), and call each write path once per role. Recreating a function can also reset who may execute it, so compare grants with a committed list.
 - Split/merge tables: build the new table beside the old, atomic swap or view switch; keep the old for switch-back (DDIA ch11).
 
 ## Fast DDL vs slow backfill (DDIA ch3)

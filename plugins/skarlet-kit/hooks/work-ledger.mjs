@@ -4,14 +4,13 @@
 // Boundary: edits made through shell commands are not recorded here; lib/shell-edits.mjs finds them from git.
 // Reason: never fail a tool call; any error ends silently with exit 0.
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { readEvent, enabled } from './lib/state.mjs';
+import { readEvent, enabled, isMain } from './lib/state.mjs';
+import { gitCalls, pushTarget } from './lib/shell-commands.mjs';
 import { recordEdit, recordPush, recordReview, recordStart, recordTest, TEST_COMMAND, testFailed } from './lib/ledger.mjs';
 
 const SHELLS = ['Bash', 'PowerShell'];
-const REVIEWER = /review|audit/i;
-const PUSH = /\bgit\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*push\b/;
+// Reason: a reviewer of a plan or of the look has not read the code.
+const REVIEWER = /^(?!.*(?:architect|design|finish)).*(?:review|audit)/i;
 
 export function handle(event) {
   const sid = event?.session_id;
@@ -24,10 +23,16 @@ export function handle(event) {
     return;
   }
   if (event.hook_event_name === 'SubagentStop') {
-    if (REVIEWER.test(event.agent_type ?? '')) recordReview(sid, event.agent_type);
+    if (REVIEWER.test(event.agent_type ?? '')) recordReview(sid, event.agent_type, event.cwd);
     return;
   }
-  if (event.hook_event_name !== 'PostToolUseFailure' && SHELLS.includes(tool) && PUSH.test(input.command ?? '')) recordPush(sid);
+  if (event.hook_event_name !== 'PostToolUseFailure' && SHELLS.includes(tool) && /\bpush\b/.test(input.command ?? '')) {
+    for (const call of gitCalls(input.command, event.cwd || process.cwd(), tool === 'PowerShell')) {
+      if (call.verb !== 'push' || call.args.some((a) => a === '--dry-run' || a === '-n')) continue;
+      const target = pushTarget(call.args);
+      if (!target.deletes && !target.tagsOnly) recordPush(sid, call.dir);
+    }
+  }
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
     const file = input.file_path || input.notebook_path;
     if (typeof file === 'string') recordEdit(sid, file, agent);
@@ -46,7 +51,7 @@ export function handle(event) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try {
     // Reason: the push gate reads the same record, so any of these options keeps it.
     if (enabled('TEST_GATE') || enabled('PUSH_GATE') || enabled('REVIEW_GATE')) handle(readEvent());

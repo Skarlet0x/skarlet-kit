@@ -15,17 +15,18 @@ How a change gets from a branch to `main` through gates alone: every property a 
 2. Copy `templates/scripts/*.mjs` to `.github/scripts/` and `templates/workflows/pr-gate.yml` to `.github/workflows/`. Fill in every `ADAPT` line for the stack. Remove jobs the project has no use for from `needs` as well, and record why in DECISIONS.
 3. Give the project one `ci` command that runs types, bug-catching lint, unit tests and the build, exits non-zero when no test ran, and is the same command locally.
 4. **Person:** run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` and paste the token at its prompt, never into a chat. Reviews then use their subscription. An API key works too (`ANTHROPIC_API_KEY`; change the workflow's `env`).
-5. Merge the pipeline itself through a PR; the first one runs its own copy of the scripts, because `main` has none yet.
+5. Merge the pipeline itself through a PR that a person reads: `integrity`, `review` and `ci-ok` run the scripts of `main`, which has none yet, so they are red on this one PR. The person merges it on GitHub, before step 6.
 6. Run `node .github/scripts/setup-repo.mjs`, show the plan, and run it with `--apply` once the person agrees: it changes repository settings. **Exit 3 means the plan cannot protect branches** (private repository on GitHub Free). Say so plainly and offer the choices: GitHub Pro (recommended when the repository deploys anything), a public repository, or the `git-guard` merge check, which only covers merges made through Claude Code.
 7. Prove it on throwaway PRs, then close them: a failing test, a deleted assertion, a planted logic bug with green tests, and a docs-only change. The first three must be blocked by `test`, `integrity` and `review`; the last must pass. A gate nobody has seen fail is not known to work.
 
 ### In a company repository
 The rules, settings and secrets are shared, so the install is a proposal to the team, never a solo change:
 - Open the pipeline as a PR and agree the ruleset with whoever administers the repository. The script leaves repository settings alone there and prints what would affect others.
-- Keep the required human approvals, code owners and compliance checks that exist; `ci-ok` is added beside them and replaces none.
-- Use the organisation's Claude credential, not a personal subscription token, and confirm that source code may be sent to the reviewer under company policy.
+- Keep the required human approvals, code owners and compliance checks that exist; `ci-ok` is added beside them and replaces none. Running the script again only tightens the ruleset; what the team added to it stays.
+- Run the script with `--code-owners` once `.github/CODEOWNERS` names an owner for `.github/`: a change to the gate then needs that person.
+- Use the organisation's Claude credential with a spending limit, not a personal subscription token: everyone who can push a branch can read it (see Limits of the gate). Also confirm that source code may be sent to the reviewer under company policy.
 - Reviewer comments, labels and assignments notify people: agree on that as well.
-- Paid plans add what the free one lacks for private repositories: rulesets, required reviewers for environments, a merge queue (organisations). Check the plan before promising one.
+- Paid plans add what the free one lacks for private repositories: rulesets, required reviewers for environments, a merge queue (organisations; add a `merge_group` trigger first, or `ci-ok` never reports there). Check the plan before promising one.
 
 ## What a human reviewer checks, and what holds it here
 | Question | Held by |
@@ -34,7 +35,7 @@ The rules, settings and secrets are shared, so the install is a proposal to the 
 | Does it work for a user? | `e2e` on a local stack with a real database |
 | Does it do what was asked? | `review`: every promise in the description needs code and a test |
 | Is the logic right in odd cases, races, failures? | `review`, plus property or concurrency tests for the risky classes below |
-| Did they weaken the tests? | `integrity`: fewer assertions, skips, suppressions and gate edits need a stated reason, which `review` then judges |
+| Did they weaken the tests? | `integrity`: fewer assertions, skips, suppressions, and edits to the gate, the house rules or test settings need a stated reason, which `review` then judges |
 | Is it safe? | `security` (secrets, vulnerable packages), `review`; static analysis (CodeQL, Semgrep) when the repository can use it |
 | Will the migration or old client survive? | migration replay from empty and from the last release; schema diff against `main` |
 | Is it fast enough? | a scaling test for the changed path when input can grow |
@@ -86,13 +87,21 @@ Nightly on `main`: the full journey suite, mutation tests on money, permission a
 A defect that reaches `main` is a hole in a gate: besides the fix, add the check that would have caught it.
 
 ## Keep the gate trustworthy
-- The review scripts run from the base branch and the reviewer loads no settings, hooks or memory from the PR. Changing `.github/` in a PR is flagged by `integrity`; the workflow file itself comes from the PR, so on a repository with several authors also put `.github/` behind a code owner.
+- The gate scripts run from the base branch and the reviewer loads no settings, hooks or memory from the PR.
+- The gate runs only for PRs into the protected branch. A PR moved there from another branch has no checks until the next push, or until it is closed and reopened.
 - "No verdict" (timeout, no token, quota) fails the check. A review that could not run is not a pass.
 - The reviewer blocks only on a concrete wrong result. If it blocks sound changes, fix its instructions; do not make it optional.
 - Its judgement drifts with models: before changing the models or the prompt, run it over known good and known bad changes and compare both rates.
 - Keep PRs small. The script refuses a diff over 400 KB, and review quality falls long before that.
-- Fork and Dependabot PRs get no secrets. Dependabot may skip `review` and still needs every other job; a fork PR waits for a person.
-- With several people, add a merge queue and one human approval for the paths where a mistake cannot be undone.
+- Fork and Dependabot PRs get no secrets. Dependabot may skip `review` and still needs every other job, and `integrity` checks that it wrote every commit; a fork PR waits for a person.
+- With several people, ask for one human approval on the paths where a mistake cannot be undone.
+
+### Limits of the gate
+Say these when installing it. It catches mistakes and careless changes by people and agents who are trusted to push; it does not stop somebody who means harm and has write access.
+- **The workflow file comes from the PR.** Anyone who can push a branch can edit it, and it then runs at once: it can read every repository secret, the review token included, or report a `ci-ok` that checked nothing. `integrity` flags the edit only while the workflow still runs `integrity`. So give push access to people who may see the token, set a spending limit, and before merging a PR that touches `.github/`, tell the person that this change checks itself and have them read it. On a plan with organisation rulesets, a required workflow kept in another repository closes this hole.
+- **A stated reason is required, not proven.** `review` compares it with the diff.
+- **Prompt injection is reduced, not excluded.** The report is visible to everyone who can read the repository.
+- **`git-guard` is a seat belt.** Scripts, aliases and direct API calls get around it.
 
 ## Detect
 | Symptom | Check | Cause → fix |
@@ -102,5 +111,6 @@ A defect that reaches `main` is a hole in a gate: besides the fix, add the check
 | `ci-ok` green while a job was skipped | `MAY_SKIP`, and jobs missing from `needs` | job not listed → add it |
 | Review passes everything | a planted-bug PR | token missing, wrong diff range, weak model → fix and prove again |
 | Review raises something new every round | blockers without a scenario; PR size | taste or an oversized PR → tighten the instructions, split |
+| No checks on a PR that was opened against another branch | the base branch history of the PR | the gate runs only for the protected branch → push, or close and reopen |
 | Same failure fixed three times | the commits of the loop | symptom fixes → `debugging` |
 | Push from automation starts no run | who pushed | `GITHUB_TOKEN` pushes start nothing → push as the user or an App |

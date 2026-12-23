@@ -4,6 +4,9 @@ name: PR gate
 
 on:
   pull_request:
+    # ADAPT: the default branch. Reason: a pull request into another branch would bring that branch's gate scripts and
+    # could be moved to main afterwards with its green check, so it gets no check at all.
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
@@ -89,6 +92,17 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: gate
           persist-credentials: false
+      # Reason: only for these pull requests is the review skipped, so a commit by anyone else must stop them.
+      - name: Dependabot wrote every commit
+        id: bot
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+        run: |
+          others="$(gh api --paginate "$COMMITS" --jq '.[] | select(.author.login != "dependabot[bot]" or (.commit.verification.verified | not)) | .sha')"
+          if [ -n "$others" ]; then echo "Not by Dependabot: $others. Open a normal pull request with these commits."; exit 1; fi
+          echo "only=true" >> "$GITHUB_OUTPUT"
       - name: Tests and gates not weakened without a reason
         working-directory: pr
         env:
@@ -96,12 +110,12 @@ jobs:
           PR: ${{ github.event.pull_request.html_url }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          DEPENDABOT_ONLY: ${{ steps.bot.outputs.only }}
         # Reason: the description is read live, so a re-run sees a reason added after the push.
         run: |
-          export PR_BODY="$(gh pr view "$PR" --json body --jq .body)"
-          script=../gate/.github/scripts/pr-integrity.mjs
-          [ -f "$script" ] || script=.github/scripts/pr-integrity.mjs
-          node "$script" "$BASE" "$HEAD"
+          PR_BODY="$(gh pr view "$PR" --json body --jq .body)"
+          export PR_BODY
+          node ../gate/.github/scripts/pr-integrity.mjs "$BASE" "$HEAD"
 
   review:
     needs: [test, e2e, security, integrity]
@@ -113,28 +127,35 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.html_url }}
+      COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+      MINE: '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- pr-review -->")))'
     steps:
       - *checkout-pr
       - *checkout-gate
       - run: npm install --global @anthropic-ai/claude-code@2.1.357
       - name: Review
         env:
+          GH_TOKEN: ${{ github.token }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          export PR_TITLE="$(gh pr view "$PR" --json title --jq .title)" PR_BODY="$(gh pr view "$PR" --json body --jq .body)"
-          gh pr view "$PR" --json comments --jq '[.comments[] | select(.author.login == "github-actions" and (.body | startswith("<!-- pr-review -->")))] | last | .body // ""' > previous.md
+          PR_TITLE="$(gh pr view "$PR" --json title --jq .title)"
+          PR_BODY="$(gh pr view "$PR" --json body --jq .body)"
+          export PR_TITLE PR_BODY
+          gh api --paginate "$COMMENTS" --jq "$MINE | .body" > previous.md
           unset GH_TOKEN
-          script=gate/.github/scripts/pr-review.mjs
-          [ -f "$script" ] || script=pr/.github/scripts/pr-review.mjs
-          node "$script" --dir pr --base "$BASE" --head "$HEAD" --out review --previous previous.md --rules gate/CLAUDE.md
+          node gate/.github/scripts/pr-review.mjs --dir pr --base "$BASE" --head "$HEAD" --out review --previous previous.md --rules gate/CLAUDE.md
       - name: Post the report
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -f review/report.md ]; then gh pr comment "$PR" --body-file review/report.md --edit-last --create-if-none; fi
+          [ -f review/report.md ] || exit 0
+          id="$(gh api --paginate "$COMMENTS" --jq "$MINE | .id" | tail -n 1)"
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@review/report.md --silent
+          else gh api "$COMMENTS" -F body=@review/report.md --silent; fi
 
   ci-ok:
     if: always()

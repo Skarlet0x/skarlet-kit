@@ -6,9 +6,9 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { gitDir } from './lib/git-dir.mjs';
 import { unreviewed, untested } from './lib/ledger.mjs';
 import { mergeProblem, mergeTarget } from './lib/merge-check.mjs';
+import { gitCalls, pushTarget, shellCommands } from './lib/shell-commands.mjs';
 import { enabled } from './lib/state.mjs';
 
 const BYPASS = 'SKARLET_KIT_SKIP_GIT_GUARD';
@@ -16,6 +16,10 @@ const ALLOW_MAIN_PUSH = 'SKARLET_KIT_ALLOW_MAIN_PUSH';
 const ALLOW_UNTESTED_PUSH = 'SKARLET_KIT_ALLOW_UNTESTED_PUSH';
 const MAX_NAMED = 5;
 const MERGE_TIMEOUT_MS = 20000;
+const REMOTE_TIMEOUT_MS = 15000;
+const MAX_DIFF_BYTES = 64 * 1024 * 1024;
+const MAX_NEW_FILE_BYTES = 1024 * 1024;
+const MAX_NEW_FILES = 500;
 const PROTECTED = /^(main|master)$/;
 
 const SECRET_PATTERNS = [
@@ -33,8 +37,8 @@ const SECRET_PATTERNS = [
 const ENV_FILE = /(^|\/)\.env(\.[A-Za-z0-9_-]+)?$/;
 const ENV_SHAREABLE = /\.(example|sample|template|dist)$/;
 
-function git(args, cwd) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+function git(args, cwd, timeout) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: MAX_DIFF_BYTES, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
 function gh(args, cwd) {
@@ -54,19 +58,41 @@ function hasServiceRoleJwt(text) {
   return false;
 }
 
-function scanCommit(command, cwd) {
+// What a `git add` earlier in the same line is about to stage: { diff, names }. Reason: this hook runs before the line does.
+function aboutToStage(args, cwd) {
+  const listed = git(['-c', 'core.quotePath=false', 'add', '--dry-run', ...args.filter((a) => !/^(?:-[pie]|--patch|--interactive|--edit)$/.test(a))], cwd);
+  const root = git(['rev-parse', '--show-toplevel'], cwd).trim();
+  const names = [...listed.matchAll(/^add '(.*)'$/gm)].map((m) => m[1]);
+  if (!names.length) return { diff: '', names: '' };
+  const fresh = git(['ls-files', '--others', '-z'], root).split('\0').filter((f) => names.includes(f)).slice(0, MAX_NEW_FILES);
+  let diff = git(['diff', '--text', '--no-ext-diff'], root);
+  for (const f of fresh) {
+    const file = path.join(root, f);
+    if (fs.statSync(file).size <= MAX_NEW_FILE_BYTES) diff += fs.readFileSync(file, 'utf8');
+  }
+  return { diff, names: names.join('\n') };
+}
+
+function scanCommit(args, adds, cwd) {
   let diff = '';
   let names = '';
   try {
-    diff = git(['diff', '--cached'], cwd);
+    diff = git(['diff', '--cached', '--text', '--no-ext-diff'], cwd);
     names = git(['diff', '--cached', '--name-only'], cwd);
-    // `commit -a` sweeps in tracked edits that were never staged.
-    if (/(?:^|\s)-[a-zA-Z]*a|--all\b/.test(command)) {
-      diff += git(['diff'], cwd);
+    // `commit -a` and `commit <file>` sweep in tracked edits that were never staged.
+    if (args.some((a) => /^-[a-zA-Z]*[aio]|^--(?:all|include|only)$/.test(a)) || args.includes('--') || args.some((a, i) => !a.startsWith('-') && !/^(?:-[a-zA-Z]*[mFCct]|--(?:message|file|author|date|template|reuse-message|reedit-message|fixup|squash|cleanup|trailer))$/.test(args[i - 1] ?? ''))) {
+      diff += git(['diff', '--text', '--no-ext-diff'], cwd);
       names += git(['diff', '--name-only'], cwd);
     }
   } catch {
     return null;
+  }
+  for (const add of adds) {
+    try {
+      const staged = aboutToStage(add.args, add.dir);
+      diff += staged.diff;
+      names += `\n${staged.names}`;
+    } catch {}
   }
 
   const findings = [];
@@ -90,23 +116,24 @@ function currentBranch(cwd) {
 }
 
 // Returns the protected branch a push would update, or null.
-function protectedPushTarget(command, cwd) {
-  const args = command.slice(command.search(/\bpush\b/) + 4).split(/[|;&]/)[0];
-  const words = args.split(/\s+/).filter((w) => w && !w.startsWith('-'));
-  const refspecs = words.slice(1);
-
-  if (refspecs.length === 0) {
+function protectedPushTarget(push, cwd) {
+  if (push.everything) {
+    const local = git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/main', 'refs/heads/master'], cwd).trim();
+    return local.split('\n')[0] || null;
+  }
+  if (push.specs.length === 0) {
     // Reason: `--tags`/`--delete` with no refspec never updates the checked-out branch.
-    if (/(?:^|\s)(?:--tags|--delete|-d)(?=\s|$)/.test(args)) return null;
+    if (push.tagsOnly || push.deletes) return null;
     const branch = currentBranch(cwd);
     return PROTECTED.test(branch) ? branch : null;
   }
 
-  for (const spec of refspecs) {
+  for (const spec of push.specs) {
     let target = spec.replace(/^\+/, '');
     if (target.includes(':')) target = target.split(':').pop();
     target = target.replace(/^refs\/heads\//, '');
-    if (target === 'HEAD') target = currentBranch(cwd);
+    // Boundary: a branch name from a variable or a command is taken to be the checked-out one.
+    if (target === 'HEAD' || target === '@' || target.includes('$')) target = currentBranch(cwd);
     if (PROTECTED.test(target)) return target;
   }
   return null;
@@ -138,51 +165,73 @@ function main() {
   if (typeof command !== 'string' || !/\b(?:git|gh)\b/.test(command)) return;
 
   const cwd = event.cwd || process.cwd();
-  checkMerge(command, gitDir(command, cwd, 'merge'));
+  const powershell = event.tool_name === 'PowerShell';
+  for (const { words, dir } of shellCommands(command, cwd, powershell)) checkMerge(words, dir);
 
-  if (/\bgit\s+(?:-\S+\s+)*commit\b/.test(command)) {
-    const findings = scanCommit(command, gitDir(command, cwd, 'commit'));
-    if (findings) {
-      block(
-        `Blocked: this commit contains what looks like a live credential.\n\n` +
-        findings.map((f) => `  - ${f}`).join('\n') +
-        `\n\nA committed secret is compromised even if the next commit removes it — the fix is rotation, not deletion.\n` +
-        `If it was ever pushed or shared, tell the user which service's key to replace, and where.\n` +
-        `Unstage it. If the user confirms it is a fixture with no real value, they can re-run with ${BYPASS}=1 set.`
-      );
-    }
-  }
-
-  if (/\bgit\s+(?:-\S+\s+)*push\b/.test(command)) {
-    const dir = gitDir(command, cwd, 'push');
-    checkProtectedPush(command, dir);
-    checkUntestedPush(command, event, dir);
-    checkUnreviewedPush(command, event, dir);
-  }
+  const calls = gitCalls(command, cwd, powershell);
+  calls.forEach((call, i) => {
+    if (call.verb === 'commit') checkCommit(call.args, calls.slice(0, i).filter((c) => c.verb === 'add' || c.verb === 'stage'), call.dir);
+    if (call.verb !== 'push') return;
+    const push = pushTarget(call.args);
+    checkProtectedPush(push, call.dir);
+    if (push.deletes || push.tagsOnly) return;
+    checkUntestedPush(event, call.dir);
+    checkUnreviewedPush(event, call.dir);
+  });
 }
 
-function checkMerge(command, cwd) {
+function checkCommit(args, adds, cwd) {
+  const findings = scanCommit(args, adds, cwd);
+  if (!findings) return;
+  block(
+    `Blocked: this commit contains what looks like a live credential.\n\n` +
+    findings.map((f) => `  - ${f}`).join('\n') +
+    `\n\nA committed secret is compromised even if the next commit removes it — the fix is rotation, not deletion.\n` +
+    `If it was ever pushed or shared, tell the user which service's key to replace, and where.\n` +
+    `Unstage it. If the user confirms it is a fixture with no real value, they can re-run with ${BYPASS}=1 set.`
+  );
+}
+
+// The workflows of the checkout: whether any runs on pull requests, and whether one defines the ci-ok gate.
+function localWorkflows(cwd) {
+  const dir = path.join(git(['rev-parse', '--show-toplevel'], cwd).trim(), '.github', 'workflows');
+  const texts = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')) : [];
+  const onPull = texts.filter((t) => /\bpull_request\b/.test(t));
+  return { checks: onPull.length > 0, gate: onPull.some((t) => /^\s+ci-ok:/m.test(t)) };
+}
+
+function readPullRequest(merge, cwd) {
+  const repo = merge.repo ?? '{owner}/{repo}';
+  const args = ['pr', 'view', ...(merge.target ? [merge.target] : []), ...(merge.repo ? ['-R', merge.repo] : []), '--json', 'statusCheckRollup,baseRefName'];
+  const { statusCheckRollup, baseRefName } = JSON.parse(gh(args, cwd));
+  if (merge.auto) {
+    // Reason: with a required check on the branch, GitHub itself holds an automatic merge until everything is green.
+    const rules = JSON.parse(gh(['api', `repos/${repo}/rules/branches/${baseRefName}`], cwd));
+    if (rules.some((r) => r.type === 'required_status_checks')) return null;
+  }
+  const expects = merge.repo || /^https?:/.test(merge.target ?? '')
+    ? { checks: statusCheckRollup.length > 0 || gh(['api', `repos/${repo}/actions/workflows`, '--jq', '.total_count'], cwd).trim() !== '0' }
+    : localWorkflows(cwd);
+  return mergeProblem(statusCheckRollup, expects);
+}
+
+function checkMerge(words, cwd) {
   if (!enabled('MERGE_GATE')) return;
-  if (/\bgh\s+api\b[^|;&\n]*\/pulls\/\d+\/merge\b/.test(command)) block('Blocked: merging through the API skips the check of the pull request. Use `gh pr merge`.');
-  const merge = mergeTarget(command);
+  const merge = mergeTarget(words);
   if (!merge) return;
+  if (merge.api) block('Blocked: merging through the API skips the check of the pull request. Use `gh pr merge`.');
   if (merge.admin) block('Blocked: `--admin` merges past the required checks. Fix what is red and merge normally.');
   let problem;
   try {
-    const args = ['pr', 'view', ...(merge.target ? [merge.target] : []), ...(merge.repo ? ['-R', merge.repo] : []), '--json', 'statusCheckRollup'];
-    const { statusCheckRollup } = JSON.parse(gh(args, cwd));
-    // Reason: a repository without workflows has no checks to wait for.
-    const hasWorkflows = () => gh(['api', `repos/${merge.repo ?? '{owner}/{repo}'}/actions/workflows`, '--jq', '.total_count'], cwd).trim() !== '0';
-    problem = mergeProblem(statusCheckRollup, statusCheckRollup.length > 0 || hasWorkflows());
+    problem = readPullRequest(merge, cwd);
   } catch {
-    problem = 'its checks could not be read from GitHub';
+    problem = 'its checks could not be read from GitHub (write the pull request number out, not as a variable)';
   }
   if (problem) block(`Blocked: this pull request is not ready to merge; ${problem}.\n\nRead the failing job or the review comment, fix the cause, push, and wait for every check. A check that never ran is not a pass.`);
 }
 
-function checkUnreviewedPush(command, event, cwd) {
+function checkUnreviewedPush(event, cwd) {
   if (!enabled('REVIEW_GATE') || !event.session_id) return;
-  if (/--delete\b|(?:^|\s)-d(?=\s|$)|--tags\b/.test(command)) return;
   const files = unreviewed(event.session_id, cwd);
   if (!files.length) return;
   const names = files.slice(0, MAX_NAMED).map((f) => (f.startsWith(cwd) ? path.relative(cwd, f) : f));
@@ -196,21 +245,17 @@ function checkUnreviewedPush(command, event, cwd) {
 }
 
 // The first push of a new repository has nothing to protect and no branch to open a PR against.
-function firstPush(command, cwd) {
-  const words = command.slice(command.search(/\bpush\b/) + 4).split(/[|;&]/)[0].split(/\s+/).filter((w) => w && !w.startsWith('-'));
-  const remote = words[0] || 'origin';
+function firstPush(remote, cwd) {
   try {
-    git(['remote', 'get-url', remote], cwd);
-    return git(['for-each-ref', '--count=1', `refs/remotes/${remote}`], cwd).trim() === '';
+    return git(['ls-remote', '--heads', remote], cwd, REMOTE_TIMEOUT_MS).trim() === '';
   } catch {
     return false;
   }
 }
 
-function checkUntestedPush(command, event, cwd) {
+function checkUntestedPush(event, cwd) {
   if (process.env[ALLOW_UNTESTED_PUSH] || !enabled('PUSH_GATE') || !event.session_id) return;
-  if (/--delete\b|(?:^|\s)-d(?=\s|$)|--tags\b/.test(command)) return;
-  const open = untested(event.session_id, undefined, cwd);
+  const open = untested(event.session_id, undefined, cwd, true);
   if (!open) return;
   const names = open.files.slice(0, MAX_NAMED).map((f) => (f.startsWith(cwd) ? path.relative(cwd, f) : f));
   const more = open.files.length > MAX_NAMED ? ` and ${open.files.length - MAX_NAMED} more` : '';
@@ -222,18 +267,17 @@ function checkUntestedPush(command, event, cwd) {
   );
 }
 
-function checkProtectedPush(command, cwd) {
-  const branch = protectedPushTarget(command, cwd);
+function checkProtectedPush(push, cwd) {
+  const branch = protectedPushTarget(push, cwd);
   if (!branch) return;
-  const forced = /(?:^|\s)(?:--force(?!-with-lease)|-f)(?=\s|$)/.test(command);
-  if (forced) {
+  if (push.force || push.specs.some((s) => s.startsWith('+'))) {
     block(
       `Blocked: force-push to ${branch}.\n\n` +
       `This rewrites shared history: anyone who has pulled gets a conflicting tree, and commits that were only on the remote are lost.\n` +
       `Push a branch and open a PR instead. Bypassing with ${BYPASS}=1 is the user's decision, not the agent's.`
     );
   }
-  if (!process.env[ALLOW_MAIN_PUSH] && !firstPush(command, cwd)) {
+  if (!process.env[ALLOW_MAIN_PUSH] && !firstPush(push.remote, cwd)) {
     block(
       `Blocked: direct push to ${branch}.\n\n` +
       `Changes land through a branch and a PR, so CI and review run before ${branch} moves.\n` +

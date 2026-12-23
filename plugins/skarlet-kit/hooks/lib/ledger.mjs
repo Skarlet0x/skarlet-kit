@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { shellEdits } from './shell-edits.mjs';
+import { repoRoot, shellEdits } from './shell-edits.mjs';
 import { append, read } from './state.mjs';
 
 const CODE = /\.(py|pyx|pxd|js|jsx|mjs|cjs|ts|tsx|mts|cts|rs|c|h|cc|cpp|cxx|hpp|hh|hxx|kt|kts|java|go|swift|cs|rb|php|scala|dart|vue|svelte|sql)$/i;
@@ -81,86 +81,116 @@ function covers(run, file) {
   });
 }
 
+// One spelling per file. Reason: git and the tools name the same file differently (links, short names, letter case).
+function key(file) {
+  const full = path.resolve(file);
+  let real = full;
+  try {
+    real = fs.realpathSync.native(full);
+  } catch {
+    try {
+      real = path.join(fs.realpathSync.native(path.dirname(full)), path.basename(full));
+    } catch {}
+  }
+  return process.platform === 'win32' ? real.toLowerCase() : real;
+}
+
+function inside(file, root) {
+  return !root || key(file).startsWith(root + path.sep);
+}
+
+// The repository a push concerns, as a key; null outside a repository, where every edit counts.
+function rootKey(cwd) {
+  const root = cwd ? repoRoot(cwd) : null;
+  return root ? key(root) : null;
+}
+
+// Reason: a resumed session starts again, and what it changed before the break still counts.
+function firstStart(events) {
+  return events.find((e) => e.k === 'start')?.t ?? 0;
+}
+
 // The edited files no passing run has covered since, filtered to one agent when agentId is given. With `cwd`, files
-// changed through the shell are added. Returns { files, lastEdit, failedAfter } or null when nothing is untested.
-export function untested(sessionId, agentId, cwd) {
+// changed through the shell are added; with `push`, only files of the repository at `cwd` count.
+// Returns { files, lastEdit, failedAfter } or null when nothing is untested.
+export function untested(sessionId, agentId, cwd, push = false) {
   const events = read(sessionId, 'ledger').filter((e) => agentId === undefined || e.k === 'start' || e.a === agentId);
-  const open = new Set();
+  const root = push ? rootKey(cwd) : null;
+  const open = new Map();
+  const editedAt = new Map();
   let lastEdit = -1;
-  let lastPass = 0;
-  let start = 0;
   let failedAfter = null;
   events.forEach((e, i) => {
-    if (e.k === 'start') start = e.t;
-    if (e.k === 'edit') {
-      open.add(e.f);
+    if (e.k === 'edit' && inside(e.f, root)) {
+      open.set(key(e.f), e.f);
+      editedAt.set(key(e.f), e.t ?? 0);
       lastEdit = i;
       failedAfter = null;
     }
     if (e.k === 'test' && e.ok) {
-      for (const f of open) if (covers(e, f)) open.delete(f);
-      lastPass = e.t ?? 0;
+      for (const [k, f] of open) if (covers(e, f)) open.delete(k);
       failedAfter = null;
     }
     if (e.k === 'test' && !e.ok) failedAfter = e.cmd;
   });
+  const start = firstStart(events);
   if (cwd && start) {
-    const known = new Set(events.filter((e) => e.k === 'edit').map((e) => key(e.f)));
-    for (const { file, mtime } of shellEdits(cwd, Math.max(start, lastPass), start)) {
-      if (classify(file) === 'other' || known.has(key(file))) continue;
-      open.add(file);
+    const passes = events.filter((e) => e.k === 'test' && e.ok);
+    for (const { file, mtime } of shellEdits(cwd, start, start)) {
+      if (classify(file) === 'other' || open.has(key(file))) continue;
+      const passed = passes.findLast((e) => covers(e, file))?.t ?? 0;
+      // Reason: a tool edit is recorded after the write, so a later file time means something else wrote it again.
+      if (mtime <= Math.max(passed, editedAt.get(key(file)) ?? 0)) continue;
+      open.set(key(file), file);
       lastEdit = Math.max(lastEdit, Math.round(mtime));
     }
   }
-  return open.size ? { files: [...open], lastEdit, failedAfter } : null;
+  return open.size ? { files: [...open.values()], lastEdit, failedAfter } : null;
 }
 
-function key(file) {
-  const full = path.resolve(file);
-  return process.platform === 'win32' ? full.toLowerCase() : full;
+const MAX_REVIEWED = 200;
+
+// Code files changed through the shell are listed with the review, because only their file time is known later.
+export function recordReview(sessionId, agentType, cwd) {
+  const start = firstStart(read(sessionId, 'ledger'));
+  const files = cwd && start ? shellEdits(cwd, start, start).map((e) => e.file).filter((f) => classify(f) === 'code').map(key) : [];
+  append(sessionId, 'ledger', { k: 'review', by: String(agentType).slice(0, 80), f: files.slice(0, MAX_REVIEWED), t: Date.now() });
 }
 
-export function recordReview(sessionId, agentType) {
-  append(sessionId, 'ledger', { k: 'review', by: String(agentType).slice(0, 80), t: Date.now() });
+export function recordPush(sessionId, cwd) {
+  append(sessionId, 'ledger', { k: 'push', r: rootKey(cwd), t: Date.now() });
 }
 
-export function recordPush(sessionId) {
-  append(sessionId, 'ledger', { k: 'push', t: Date.now() });
-}
-
-// Code files changed since the last push that no review agent has looked at. A review covers the files first changed
-// before it, so fixing its findings does not call for another one.
+// Code files changed since the last push of the repository at `cwd` that no review agent has looked at. A review covers
+// the files first changed before it, so fixing its findings does not call for another one.
 export function unreviewed(sessionId, cwd) {
   const events = read(sessionId, 'ledger');
-  const open = new Set();
+  const root = rootKey(cwd);
+  const open = new Map();
   const seen = new Set();
-  let start = 0;
   let pushed = 0;
-  let reviewed = false;
   for (const e of events) {
-    if (e.k === 'start') start = e.t;
-    if (e.k === 'edit' && e.c === 'code' && !seen.has(key(e.f))) {
+    if (e.k === 'edit' && e.c === 'code' && inside(e.f, root) && !seen.has(key(e.f))) {
       seen.add(key(e.f));
-      open.add(e.f);
+      open.set(key(e.f), e.f);
     }
     if (e.k === 'review') {
       open.clear();
-      reviewed = true;
+      for (const f of e.f ?? []) seen.add(f);
     }
-    if (e.k === 'push') {
+    if (e.k === 'push' && (!root || !e.r || e.r === root)) {
       open.clear();
       seen.clear();
-      reviewed = false;
       pushed = e.t;
     }
   }
-  // Boundary: only the last change time of a shell edit is known, so one review covers all of them until the push.
-  if (cwd && start && !reviewed) {
+  const start = firstStart(events);
+  if (cwd && start) {
     for (const { file } of shellEdits(cwd, Math.max(start, pushed), start)) {
-      if (classify(file) === 'code' && !seen.has(key(file))) open.add(file);
+      if (classify(file) === 'code' && !seen.has(key(file))) open.set(key(file), file);
     }
   }
-  return [...open];
+  return [...open.values()];
 }
 
 export function gateFired(sessionId, scope, lastEdit) {

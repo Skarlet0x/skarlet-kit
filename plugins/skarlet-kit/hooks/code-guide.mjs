@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { languageOf, strip, contexts, changedRanges } from './lib/scope.mjs';
 import { SIGNALS, FILE_TRIGGERS } from './code-signals.mjs';
 import { classify } from './lib/ledger.mjs';
-import { gitDir } from './lib/git-dir.mjs';
-import { append, read, readEvent, enabled } from './lib/state.mjs';
+import { gitCalls } from './lib/shell-commands.mjs';
+import { append, read, readEvent, enabled, isMain } from './lib/state.mjs';
 
 const MAX_NOTES = 3;
 const SUPPRESSED = /\bnoqa\b|eslint-disable|\bNOLINT|@Suppress|\bnosec\b|skarlet-ignore/;
@@ -173,8 +173,9 @@ export function commitRanges(diff) {
 
 function commitNotes(event) {
   const command = event.tool_input?.command;
-  if (typeof command !== 'string' || !/\bgit\b[^\n;&|]*\bcommit\b/.test(command)) return;
-  const cwd = gitDir(command, event.cwd || process.cwd(), 'commit');
+  if (typeof command !== 'string' || !/\bgit\b/.test(command)) return;
+  const cwd = gitCalls(command, event.cwd || process.cwd(), event.tool_name === 'PowerShell').findLast((c) => c.verb === 'commit')?.dir;
+  if (!cwd) return;
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   const root = git('rev-parse', '--show-toplevel').trim();
   const head = git('rev-parse', 'HEAD').trim();
@@ -261,7 +262,7 @@ function main() {
   emit(text);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try {
     main();
   } catch {}

@@ -86,9 +86,9 @@ Seven hooks. All are on by default. These parts turn off with a plugin option (`
 `git-guard`, on `PreToolUse` for `Bash` and `PowerShell`. It bails out immediately on anything that isn't a git commit, a push or a merge through `gh`, so the cost on every other command is a process spawn.
 
 - **Blocks a commit** whose diff carries an AWS key, a private key block, a GitHub/Slack/Stripe/Google/Anthropic/OpenAI/Hugging Face token, a service-role JWT, or a staged `.env`. `.env.example` and friends pass. `git commit -am` is scanned too, since `-a` otherwise sweeps past a staged-only check.
-- **Blocks a push to `main`/`master`.** Every change lands through a branch and a PR, so CI runs before `main` moves. The first push to an empty remote passes. For any other one-off the user wants, set `SKARLET_KIT_ALLOW_MAIN_PUSH=1`.
+- **Blocks a push to `main`/`master`.** Every change lands through a branch and a PR, so CI runs before `main` moves. The first push to a remote that has no branch yet passes. For any other one-off the user wants, set `SKARLET_KIT_ALLOW_MAIN_PUSH=1`.
 - **Blocks a force-push to `main`/`master`** even with that variable set. `--force-with-lease` and force-pushing any other branch are allowed.
-- **Blocks a push while code is untested:** when this session changed code, through a file tool or the shell, that no passing test run has covered since. Tag-only and delete pushes pass. The user can set `SKARLET_KIT_ALLOW_UNTESTED_PUSH=1` or turn off `push_gate`.
+- **Blocks a push while code is untested:** when this session changed code, through a file tool or the shell, that no passing test run has covered since. Only files of the repository being pushed count. Tag-only and delete pushes pass. The user can set `SKARLET_KIT_ALLOW_UNTESTED_PUSH=1` or turn off `push_gate`.
 - **Blocks a push of unreviewed code:** when code files changed since the last push and no review agent has looked at them. Fixing the findings needs no second review.
 - **Blocks a merge that is not green:** `gh pr merge` while a check is red, running or missing, `--admin`, and merging through `gh api`. A repository without workflows passes.
 

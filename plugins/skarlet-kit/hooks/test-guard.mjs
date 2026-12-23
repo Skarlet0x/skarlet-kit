@@ -8,13 +8,12 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { append, enabled, read, readEvent } from './lib/state.mjs';
+import { append, enabled, isMain, read, readEvent } from './lib/state.mjs';
 import { classify } from './lib/ledger.mjs';
 import { languageOf, strip } from './lib/scope.mjs';
 
 const ASSERTION = /\bassert\w*(?:\.\w+)*!?\s*[(\s]|\bexpect\s*\(|\bassertThat\s*\(|\bverify\s*\(|\bshould\.|\bpytest\.raises\s*\(|\.toThrow\w*\(/g;
-const MARKER = /\b(?:it|test|describe)\.(?:skip|only|todo)\s*\(|\b(?:xit|fit|xdescribe|fdescribe)\s*\(|@pytest\.mark\.(?:skip|xfail)\w*|#\[ignore\]|@(?:Ignore|Disabled)\b|\bunittest\.skip\w*|\btest\.fixme\s*\(/g;
+const MARKER = /\b(?:it|test|describe)(?:\.\w+)*\.(?:skip|only|todo)\b|\bpytest\.skip\s*\(|\b(?:xit|fit|xdescribe|fdescribe)\s*\(|@pytest\.mark\.(?:skip|xfail)\w*|#\[ignore\]|@(?:Ignore|Disabled)\b|\bunittest\.skip\w*|\btest\.fixme\s*\(/g;
 
 function count(re, code) {
   return (code.match(re) || []).length;
@@ -131,7 +130,8 @@ export function decide(event) {
   // Reason: a prompt would interrupt an autonomous run; the agent has the context to judge its own edit.
   const edit = createHash('sha256').update(JSON.stringify(event.tool_input)).digest('hex').slice(0, 16);
   if (read(event.session_id, 'guard').some((g) => g.h === edit)) return null;
-  append(event.session_id, 'guard', { h: edit });
+  // Reason: when the first refusal cannot be remembered, the second try would be refused as well, and every one after it.
+  if (!append(event.session_id, 'guard', { h: edit })) return null;
   const what = [
     w.removed ? `removes ${w.removed} assertion${w.removed > 1 ? 's' : ''}` : '',
     w.added ? `adds ${w.added} skip or focus marker${w.added > 1 ? 's' : ''}` : '',
@@ -145,7 +145,7 @@ export function decide(event) {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   try {
     if (enabled('TEST_GUARD')) {
       const event = readEvent();

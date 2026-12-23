@@ -5,12 +5,22 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import './state.mjs';
 
 const TIMEOUT_MS = 3000;
 const MAX_FILES = 500;
 
 function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] });
+}
+
+// The top folder of the repository `dir` is in, or null outside one.
+export function repoRoot(dir) {
+  try {
+    return git(['rev-parse', '--show-toplevel'], dir).trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 // Uncommitted files, and files in local commits made since `start`, whose content was written after `since`.
