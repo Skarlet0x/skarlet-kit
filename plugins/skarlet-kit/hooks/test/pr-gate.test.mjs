@@ -120,7 +120,7 @@ test('ci-ok passes only when every job succeeded or may be skipped', () => {
 });
 
 test('the workflow feeds every job into ci-ok and pins every action', () => {
-  const text = fs.readFileSync(path.join(TEMPLATES, 'workflows/pr-gate.yml'), 'utf8');
+  const text = fs.readFileSync(path.join(TEMPLATES, 'workflows/pr-gate.yml'), 'utf8').replace(/\r\n/g, '\n');
   const jobs = [...text.slice(text.indexOf('\njobs:')).matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]);
   const needs = /ci-ok:[\s\S]*?needs: \[([^\]]+)\]/.exec(text)[1].split(',').map((s) => s.trim());
   assert.deepEqual(needs, jobs.filter((j) => j !== 'ci-ok'));
@@ -128,7 +128,7 @@ test('the workflow feeds every job into ci-ok and pins every action', () => {
 });
 
 test('the gate runs only for pull requests into the protected branch, with the scripts of that branch', () => {
-  const text = fs.readFileSync(path.join(TEMPLATES, 'workflows/pr-gate.yml'), 'utf8');
+  const text = fs.readFileSync(path.join(TEMPLATES, 'workflows/pr-gate.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(text, /pull_request:\n(?: +#.*\n)* +branches: \[main\]/);
   assert.doesNotMatch(text, /\|\| script=/, 'no fallback to the scripts of the pull request');
   assert.doesNotMatch(text, /export \w+="\$\(/, 'export hides a failed command');
