@@ -1,6 +1,6 @@
 ---
 name: concurrency
-description: 'Concurrency and parallelism: threads, processes, async/await, asynchronous I/O, event loops, locks, atomics, race conditions, deadlocks, cancellation, timeouts and backpressure. Use when writing or reviewing code that runs work at the same time; choosing threads, processes or async; debugging a hang, deadlock, race, lost update or blocked event loop; the GIL or free-threaded Python, asyncio, promises, worker threads, tokio or coroutines; or making a slow batch job parallel.'
+description: 'Threads, processes, async I/O and shared state. Use when a server or UI stalls, for blocking calls in async code, event loops, parallel requests, locks, races, deadlocks, cancellation, timeouts, backpressure or the GIL.'
 ---
 
 # Concurrency

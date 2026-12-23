@@ -1,6 +1,6 @@
 ---
 name: privacy-consent
-description: Privacy compliance, cookie/tracking consent, and legal page accuracy for apps handling personal data. Use when writing or reviewing a privacy policy or terms, implementing a cookie or consent banner, adding a third-party service that receives user data, handling health/biometric/location/children's data, implementing account deletion or data export, or when the user mentions GDPR, ePrivacy, Impressum, consent, or a data subject request.
+description: 'Privacy compliance for apps with personal data. Use for GDPR, privacy policies, cookie consent, new third-party services that receive user data, account deletion, data export, or sensitive data.'
 ---
 
 # Privacy & Consent
@@ -70,4 +70,4 @@ Identify these categories at schema-design time — retrofitting a consent recor
 
 ## Data subject requests
 
-Account deletion works and actually deletes or properly anonymizes — verified in production, not assumed. Data export returns what you claim it returns.
+Account deletion works and actually deletes or properly anonymizes — verified in production, not assumed. Data export returns what you claim it returns. Keep both complete with a test: every column that refers to a person is listed as erase, keep (with the reason) or export, a new unlisted one fails the build, and one seeded row per table is checked in the deletion and in the export.

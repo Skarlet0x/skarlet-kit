@@ -1,6 +1,6 @@
 ---
 name: ci-cd
-description: 'CI/CD and release design: designing, choosing, brainstorming or reviewing pipelines, GitHub Actions, branch protection and rulesets, rollout strategies (rolling, blue-green, canary, progressive delivery, ring, shadow, A/B), feature flags and kill switches, zero-downtime migrations (expand/contract, backfills), staged mobile releases, forced updates, desktop auto-update and signing, rollback, hotfixes, flaky tests, slow or noisy CI, Dockerfiles and compose, CI secrets and supply chain, an agent that fixes failed CI automatically, or a pull request that shows no checks.'
+description: 'CI/CD and release design. Use for pipelines, GitHub Actions, branch protection, Dockerfiles, feature flags, canary or staged rollouts, zero-downtime deploys, rollback, app updates and signing, or slow, flaky or missing CI checks.'
 ---
 
 # CI/CD
@@ -11,6 +11,7 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 | Working on | Read |
 |---|---|
 | Pipeline stages, merge gate, formatting/lint policy, speed, flaky tests, secrets, supply chain, environments, branching, repo CI checks | `references/ci-pipelines.md` |
+| Autonomous loop: gate workflow, independent AI review, which tests a change needs, fixing rounds, protected merge, installing it | `references/pr-loop.md`, files in `templates/` |
 | Choosing rolling / blue-green / canary / ring / shadow / A/B; feature flags and kill switches | `references/release-strategies.md` |
 | Any schema, API or queue-format change; backfills; irreversible steps; client version skew | `references/schema-and-data-rollout.md` |
 | Store rollout, forced update, desktop updater, signing | `references/mobile-and-desktop-release.md` |
@@ -41,6 +42,7 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 - **PR pipeline under 10 minutes**, with superseded runs cancelled (never deploys), caches keyed on the lockfile hash, independent jobs in parallel, and expensive matrices tiered to merge or nightly, because past 10 minutes people batch changes and lose the feedback loop.
 - **One aggregate required check.** Path-filtered or skipped jobs must not leave a required check pending or pass vacuously, and each test stage prints its executed count and fails on zero, since green with no tests run is the commonest false pass.
 - **Short-lived branches off `main`; `main` is always deployable; changes land through a PR, never a direct push** (the `git-guard` hook blocks plain pushes to `main`; server-side protection is the authoritative gate). Squash-merge, delete on merge. Use rulesets, not classic protection; on a solo repo skip self-approval but keep the status check. Adding a required review brings other people into the owner's workflow, so ask the owner first.
+- **The gate stands in for a reviewer.** In an agent-run repository `ci-ok` covers tests, journeys, security, weakened tests and an independent review that blocks on a concrete wrong result, and each has been seen to fail on a planted defect. Install it from `templates/` with `references/pr-loop.md`; check whether the plan can protect `main` at all.
 - **A check that never ran is not green.** "No checks reported" means nobody tested the PR, and with required checks it can never merge. Confirm the trigger fires on a test PR and attaches to the PR, not only the commit; know the bot-token rules (`references/ci-pipelines.md` → Checks that never run).
 - **Agents that fix failed CI** run only on same-repository PR branches (never forks or `main`), with capped attempts; the agent only edits, the workflow re-runs every gate and pushes, and a person merges. Root cause, not symptom: silencing a check is not a fix (`references/ci-pipelines.md` → Automated CI fixes).
 - **Build once, promote the artifact** by digest; configuration comes from the environment; staging matches production in engine, runtime and migration path, is not indexable, and shares no database or secrets with production. Production deploys sit behind approval or an environment protection rule.

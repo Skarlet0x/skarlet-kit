@@ -1,6 +1,6 @@
 ---
 name: architecture-review
-description: 'Designing, choosing, brainstorming or reviewing software architecture: style (modular monolith, layered, pipeline, microkernel, service-based, event-driven, microservices, serverless), split vs merge, boundaries, shared data stores and ownership, API contracts and versioning, sync vs async, orchestration, sagas, ADRs and ARCHITECTURE.md, risk, fitness functions, migration and decommissioning. Use for system design, RFC or design-doc review, "how should I structure this", adding a service or queue.'
+description: 'Designing or reviewing software architecture. Use for system design, cloud hosting, load balancing, scaling, RFCs, "how should I structure this", splitting or merging services, module boundaries, data ownership, API contracts, queues, events, or an ADR.'
 ---
 
 # Architecture review
@@ -18,6 +18,7 @@ Most architecture damage is done early, cheaply, by a decision nobody wrote down
 | ADRs, ARCHITECTURE.md, diagrams, weighted trade-offs, risk | `references/decisions-and-docs.md` (doc locations: `repo-structure` → `references/docs-matrix.md`) |
 | Structural CI checks and ratchets | `references/fitness-functions.md` |
 | Config, stateless processes, bulkheads, SLOs, health checks | `references/config-and-operability.md` |
+| Hosting and cloud setup, load balancing, scaling limits, rate limits by layer, caching layers, backups, spending caps, which rollout to recommend, and when to raise each unasked | `references/production-setup.md` |
 | Startup validation, startup/liveness/readiness probes, graceful shutdown and signals, PID 1, exit codes, CLI conventions, pool sizing and closing | `references/process-lifecycle.md` |
 | Task recipes (new app, style, split, share store, API, ADR, review, migration, decommission, fitness) | `references/playbooks.md` |
 

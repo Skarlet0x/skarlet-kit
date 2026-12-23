@@ -1,6 +1,6 @@
 ---
 name: ship-gate
-description: Pre-deployment gate that must pass before anything ships. Use when the user is about to deploy, release, publish, cut a version, merge to main, ship to production, open a beta, or submit to an app store — or asks "is this ready to ship / deploy / launch". Walks security, privacy, stability and maintainability checks scoped to the release phase and reports an explicit PASS or BLOCKED verdict per item.
+description: 'Pre-release gate with a PASS or BLOCKED verdict per check. Use before deploying, releasing, publishing, opening a beta or submitting to an app store, or when asked "is this ready to ship".'
 ---
 
 # Ship Gate

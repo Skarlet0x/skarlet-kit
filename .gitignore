@@ -7,3 +7,4 @@ node_modules/
 
 # claude plugin eval output
 plugins/skarlet-kit/evals/results/
+bench/results/

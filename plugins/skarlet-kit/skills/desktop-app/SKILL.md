@@ -1,6 +1,6 @@
 ---
 name: desktop-app
-description: Architecture and UX for native desktop applications — Qt/PySide, Tkinter, WinForms, or any GUI toolkit. Use when building or reviewing a desktop app, adding a window dialog or menu, handling file open/save or a document format, running long work without freezing the UI, persisting settings, or when the user mentions PySide, PyQt, Qt, a frozen build, or an app that hangs or loses work.
+description: 'Native desktop apps (Qt/PySide, Tkinter, WinForms). Use for windows, dialogs, menus, file open/save, document formats, saved settings, frozen builds, or a UI that hangs during long work.'
 ---
 
 # Desktop Applications

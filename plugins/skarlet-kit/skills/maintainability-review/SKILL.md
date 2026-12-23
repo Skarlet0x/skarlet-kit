@@ -1,6 +1,6 @@
 ---
 name: maintainability-review
-description: Review, design, refactor and comment code for maintainability. Use when designing or reviewing a PR, module, interface or API; brainstorming or choosing between designs; refactoring, cleaning up, removing dead code or half-migrations, auditing tech debt; naming; error-handling placement; complexity, coupling, cohesion, deep modules, information hiding, pass-through, "does this look right"; writing or reviewing comments and docstrings.
+description: 'Reviewing, designing and refactoring code. Use when asked to review code or a PR before merging, and for module or API design, error and exception handling, naming, cleanup, dead code, comments and docstrings.'
 ---
 
 # Maintainability review

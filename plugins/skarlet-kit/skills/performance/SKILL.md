@@ -1,6 +1,6 @@
 ---
 name: performance
-description: Finding, measuring and fixing what is slow, at any layer. Use when designing, choosing, brainstorming or reviewing anything about speed, latency, throughput, memory, memory leaks, garbage collection, heap limits, load tests, benchmarks, profiling, percentiles (p95/p99), A/B tests, regressions, performance budgets, caching, prefetching, payload size, main-thread work, or local LLM tokens/s. Also when comparing two numbers or versions, deciding whether a difference is real, or asked "why is it slow" or "make it faster".
+description: 'Finding, measuring and fixing what is slow. Use when asked to make code faster or why it is slow, or whether a measured difference is real; for large inputs, data structures, latency, memory leaks, GC, profiling and caching.'
 ---
 
 # Performance and measurement
@@ -16,6 +16,7 @@ Measure first, change one thing, measure again. Intuition about where time goes 
 | Memory and garbage collection in C, Python, JavaScript/TypeScript, Rust; heap limits in containers; leak sources per runtime | `references/memory-and-gc.md` |
 | Compiled and native code for a hot path: Cython, Numba, PyO3, WebAssembly, Node addons, Rust and C/C++ build settings, SIMD, NDK; shipping it | `references/compiled-hot-paths.md` |
 | Threads, processes, async, locks, races, deadlocks, blocked event loops, backpressure, parallelising a batch job | `concurrency` skill |
+| Bytes per item for each structure; arrays, columns, sorted arrays, tries, sparse matrices, Bloom filters and HyperLogLog when memory matters | `references/compact-data.md` |
 | Accidental quadratic patterns per language, structure choice by access pattern, sort/search correctness traps | `references/complexity-traps.md` |
 | Step-by-step: slow page, benchmark, load test, budgets, A/B, compare versions, profile Python, local LLM | `references/playbooks.md` |
 
@@ -63,13 +64,14 @@ Micro-optimising a loop inside a request that waits 800 ms on a network call is 
 - Compare versions with interleaved, paired runs; 10+ runs, discard warm-up, state the A/A noise floor.
 - Start with a sampling profiler, the browser panel or the query plan; add tracing where the sample points.
 - Fix in order: parallelise, batch, bound, cache.
+- Structure by access pattern first, then by bytes per item once a collection can reach about 100,000 items: numbers in typed arrays, records in slotted classes or columns, static lookups in sorted arrays, approximate counts in sketches (`references/compact-data.md`).
 - Cheap wins, usually in this order: parallelise independent awaits, cache what does not change (set `staleTime` deliberately), bound and paginate lists, size and compress images, code-split by route, move heavy work off the main thread, index filtered and sorted columns.
 
 ## Gates
 - **Measured change:** a performance change is reported with baseline, result, n, spread and memory. Without before/after numbers it is a guess that added complexity, and some such "fixes" made things slower.
 - **Budgets exist before building:** page LCP under 2.5 s, INP under 200 ms, CLS under 0.1 on a mid-range phone with a throttled network, not the developer machine; API p95 per endpoint, never the average, which hides the users who suffer; a bundle ceiling per route. Enforce in CI for hot paths with the threshold taken from measured noise, or the budget drifts. Bumping a budget needs a recorded reason.
 - **Optimisations** ship with a reference-equivalence test and a before/after benchmark including memory; faster with memory tripled is a regression.
-- **Caches** need an invalidation story and a measured hit rate before they ship, because a stale cache trades a correctness bug for a speed win. Memoise measured hot paths only; blanket `useMemo`/`useCallback` adds noise and hides the one place it matters.
+- **Caches** need a maximum size with eviction, an invalidation story and a measured hit rate before they ship. An expiry time alone is not a bound: an entry nobody asks for again is never removed, so a map keyed by id grows until the process runs out of memory. Hit rate and invalidation matter because a stale cache trades a correctness bug for a speed win. Memoise measured hot paths only; blanket `useMemo`/`useCallback` adds noise and hides the one place it matters.
 - **Complexity findings state n:** a quadratic pattern is a finding only when the collection is unbounded in production; name the assumed n and confirm with a scaling run at n, 2n, 4n (`references/complexity-traps.md`).
 - **Do not rewrite in a faster language** before confirming the slow part is the language.
 - **Percentile sample sizes** *(derived)*: p95 needs 100+ samples and p99 1,000+; with fewer, report the max and the count.

@@ -70,6 +70,7 @@ Trunk-based; merge queue when ≥2 contributors or many PRs (tests the merged re
 - Dependabot-triggered runs see only Dependabot secrets and a read-only token unless the workflow raises `permissions:`; a secret set only under Actions is empty there.
 
 ## Automated CI fixes
+Default: the session that wrote the change fixes it (`pr-loop.md`). The rules below apply when a separate agent does it unattended.
 An agent that repairs red CI hides problems if it may make the failure go away by any means.
 - Scope: only after a failed run on a same-repository PR branch, never forks or `main`; skip if the branch moved since the failure; cap attempts per PR (two).
 - Roles: the agent edits files with a narrow tool list (read, edit, the project's lint/test/build commands, read-only git). The workflow re-runs every gate, then commits and pushes only if they pass. The agent never commits, pushes or merges; a person merges.

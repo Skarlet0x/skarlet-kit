@@ -1,0 +1,106 @@
+# The push, review, fix loop
+
+How a change gets from a branch to `main` through gates alone: every property a senior reviewer would check is held by one, and the agent that wrote the change works until all of them are green. The person decides what to build, sets two secrets or settings once, and merges. Files to install are in `templates/`; general pipeline design is in `ci-pipelines.md`.
+
+## Roles
+| Role | Who | May not |
+|---|---|---|
+| Author and fixer | the session that wrote the change; it has the context | merge, weaken a gate, argue a finding away without evidence in code |
+| Reviewer | `pr-review.mjs` in CI: two different models, then a pass that tries to refute them | edit, see the author's session, run code or settings from the PR |
+| Gate | `ci-ok`, one required check over every job | pass on a skipped, cancelled or missing job |
+| Owner | the person | needs only the product summary and the merge button |
+
+## Install (agent does it; two steps belong to the person)
+1. Read the manifests and existing workflows. Extend a sound pipeline; do not add a second one beside it.
+2. Copy `templates/scripts/*.mjs` to `.github/scripts/` and `templates/workflows/pr-gate.yml` to `.github/workflows/`. Fill in every `ADAPT` line for the stack. Remove jobs the project has no use for from `needs` as well, and record why in DECISIONS.
+3. Give the project one `ci` command that runs types, bug-catching lint, unit tests and the build, exits non-zero when no test ran, and is the same command locally.
+4. **Person:** run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` and paste the token at its prompt, never into a chat. Reviews then use their subscription. An API key works too (`ANTHROPIC_API_KEY`; change the workflow's `env`).
+5. Merge the pipeline itself through a PR; the first one runs its own copy of the scripts, because `main` has none yet.
+6. Run `node .github/scripts/setup-repo.mjs`, show the plan, and run it with `--apply` once the person agrees: it changes repository settings. **Exit 3 means the plan cannot protect branches** (private repository on GitHub Free). Say so plainly and offer the choices: GitHub Pro (recommended when the repository deploys anything), a public repository, or the `git-guard` merge check, which only covers merges made through Claude Code.
+7. Prove it on throwaway PRs, then close them: a failing test, a deleted assertion, a planted logic bug with green tests, and a docs-only change. The first three must be blocked by `test`, `integrity` and `review`; the last must pass. A gate nobody has seen fail is not known to work.
+
+### In a company repository
+The rules, settings and secrets are shared, so the install is a proposal to the team, never a solo change:
+- Open the pipeline as a PR and agree the ruleset with whoever administers the repository. The script leaves repository settings alone there and prints what would affect others.
+- Keep the required human approvals, code owners and compliance checks that exist; `ci-ok` is added beside them and replaces none.
+- Use the organisation's Claude credential, not a personal subscription token, and confirm that source code may be sent to the reviewer under company policy.
+- Reviewer comments, labels and assignments notify people: agree on that as well.
+- Paid plans add what the free one lacks for private repositories: rulesets, required reviewers for environments, a merge queue (organisations). Check the plan before promising one.
+
+## What a human reviewer checks, and what holds it here
+| Question | Held by |
+|---|---|
+| Does it build, type-check and pass? | `test`, with a count of executed tests |
+| Does it work for a user? | `e2e` on a local stack with a real database |
+| Does it do what was asked? | `review`: every promise in the description needs code and a test |
+| Is the logic right in odd cases, races, failures? | `review`, plus property or concurrency tests for the risky classes below |
+| Did they weaken the tests? | `integrity`: fewer assertions, skips, suppressions and gate edits need a stated reason, which `review` then judges |
+| Is it safe? | `security` (secrets, vulnerable packages), `review`; static analysis (CodeQL, Semgrep) when the repository can use it |
+| Will the migration or old client survive? | migration replay from empty and from the last release; schema diff against `main` |
+| Is it fast enough? | a scaling test for the changed path when input can grow |
+| Will we know if it breaks? | release tag, error alert and post-deploy check (`post-deploy-verify`) |
+
+## Which tests a change needs, and when they run
+Decide from the diff, take every row that matches, and write the choice into the PR.
+
+| The change touches | Needs | Runs |
+|---|---|---|
+| Any logic | unit tests from the requirement, including the empty, failing and repeated case | each push |
+| A bug | a test seen failing on the old code | each push |
+| UI or a user journey | the journey in a real browser or simulator, a look at the screen, keyboard and contrast check | before push, then in the PR |
+| API, webhook, queue message | contract test against the published shape, wrong and repeated input | each push |
+| Sign-in, permissions, tenant data | a matrix of role by action by owner, against the real database rules, with the denied cases | each push |
+| Money, credits, quotas, stock | property tests for "nothing created or lost", the same request twice, many at once | each push |
+| Schema or stored data | migration from empty and from the last release, old code against the new schema, row counts | in the PR |
+| Parsers, imports, uploads | malformed, huge and hostile files; fuzzing | PR; long fuzzing nightly |
+| Loops, queries, lists that can grow | the path at n, 2n and 4n with a budget | in the PR |
+| Threads, async, locks | forced interleavings, cancellation, timeouts | PR; soak nightly |
+| Prompt, model, tool definition | paired eval against the current version | in the PR |
+| Dependency or runtime upgrade | full suite, journeys, changelog for breaking changes | in the PR |
+| Pipeline, infrastructure, config | plan or dry run, then a rehearsal on staging | PR, then staging |
+| Docs only | links and commands resolve | in the PR |
+
+Nightly on `main`: the full journey suite, mutation tests on money, permission and parser code, a dependency audit, a restore test. After deploy: smoke test, version check and the error rate during a watch window.
+
+## Run the loop
+1. **Before pushing:** `ci` and the affected journeys pass locally, and the review agents have been through the diff. A CI round is the slow place to learn what a local run shows.
+2. **Open the PR** with: what changes for the user; the requirements as a list; how each was tested; risk and rollback; and a reason line where one applies (`No tests:`, `Test changes:`, `Suppressions:`, `Gate changes:`).
+3. **Wait for the result:** `gh pr checks --watch` as a background task, or the host application's pull request monitor. "No checks reported" is a broken trigger, not a pass.
+4. **Read the cause, not the colour:** `gh run view <id> --log-failed` for a red job; the comment starting `## Review` for findings. Classify it first:
+
+| Kind | Do |
+|---|---|
+| Real defect | reproduce it with a failing test, fix the cause, look for the same mistake elsewhere |
+| Missing test or unproven promise | add the test, or take the promise out of the description |
+| Note that does not block | fix it when it is cheap and belongs to the change; otherwise open an issue with the scenario. A note nobody acts on is a finding lost |
+| Finding you can disprove | show it with a test or a code reference, under `Review notes:` in the description |
+| Wrong expectation in a test | name the requirement that changed under `Test changes:` |
+| Flaky | prove it by re-running the same commit, quarantine it with an issue; never re-run until green |
+| Runner, network, quota | re-run once; if it repeats it is a defect of the pipeline |
+
+5. **Fix everything from the round in one push**, after the local gates pass again. Every push starts a new review, which also checks that the earlier findings are gone.
+6. **Stop after three rounds,** or when the same finding comes back twice. That is a design problem or a product question: tell the person what is unresolved, what it would mean for users, and what you recommend.
+7. **Merge:** report "ready", with the product summary. The person merges, or asks for auto-merge (`gh pr merge --auto --squash`), which is safe only where the ruleset is active.
+8. **After the merge** watch the deploy and run `post-deploy-verify`. A bad release is rolled back first and fixed second.
+
+A defect that reaches `main` is a hole in a gate: besides the fix, add the check that would have caught it.
+
+## Keep the gate trustworthy
+- The review scripts run from the base branch and the reviewer loads no settings, hooks or memory from the PR. Changing `.github/` in a PR is flagged by `integrity`; the workflow file itself comes from the PR, so on a repository with several authors also put `.github/` behind a code owner.
+- "No verdict" (timeout, no token, quota) fails the check. A review that could not run is not a pass.
+- The reviewer blocks only on a concrete wrong result. If it blocks sound changes, fix its instructions; do not make it optional.
+- Its judgement drifts with models: before changing the models or the prompt, run it over known good and known bad changes and compare both rates.
+- Keep PRs small. The script refuses a diff over 400 KB, and review quality falls long before that.
+- Fork and Dependabot PRs get no secrets. Dependabot may skip `review` and still needs every other job; a fork PR waits for a person.
+- With several people, add a merge queue and one human approval for the paths where a mistake cannot be undone.
+
+## Detect
+| Symptom | Check | Cause → fix |
+|---|---|---|
+| PR shows no checks | `gh api repos/{owner}/{repo}/actions/permissions`; workflow state in `gh workflow list --all` | Actions off, workflow disabled, or minutes used up → enable, or tell the owner |
+| Red PR could still be merged | `setup-repo.mjs` without `--apply`; the ruleset list | no ruleset, or a plan without them → apply, or upgrade |
+| `ci-ok` green while a job was skipped | `MAY_SKIP`, and jobs missing from `needs` | job not listed → add it |
+| Review passes everything | a planted-bug PR | token missing, wrong diff range, weak model → fix and prove again |
+| Review raises something new every round | blockers without a scenario; PR size | taste or an oversized PR → tighten the instructions, split |
+| Same failure fixed three times | the commits of the loop | symptom fixes → `debugging` |
+| Push from automation starts no run | who pushed | `GITHUB_TOKEN` pushes start nothing → push as the user or an App |

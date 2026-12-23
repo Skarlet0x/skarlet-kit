@@ -1,6 +1,6 @@
 ---
 name: post-deploy-verify
-description: Verification pass immediately after a deploy or release goes out. Use when the user has just deployed, shipped, released, pushed to production, promoted a build, or asks "did that work" / "is it live" / "should I roll back". Confirms the release is genuinely healthy, verifies privacy and access control against production, and sets the rollback trigger before a problem becomes an incident.
+description: 'Checks right after a deploy. Use when the user has just deployed, released or promoted a build, or asks "did that work", "is it live" or "should I roll back".'
 ---
 
 # Post-Deploy Verify

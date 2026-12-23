@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const { mergeProblem, mergeTarget } = await import('../lib/merge-check.mjs');
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'git-guard.mjs');
 
 function repo(branch) {
@@ -70,4 +71,47 @@ test('staged Hugging Face token blocks the commit', () => {
 
 test('non-git commands are ignored', () => {
   assert.equal(run('npm test', repo('main')), ALLOWED);
+});
+
+test('a commit or push is judged in the directory the command names', async () => {
+  const { gitDir } = await import('../lib/git-dir.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git dir-'));
+  const slashed = dir.replace(/\\/g, '/');
+  assert.equal(gitDir(`cd "${slashed}" && git commit -m x`, 'C:/base', 'commit'), path.resolve(dir));
+  assert.equal(gitDir(`git -C "${slashed}" push`, 'C:/base', 'push'), path.resolve(dir));
+  assert.equal(gitDir('git commit -m "cd elsewhere && x"', 'C:/base', 'commit'), 'C:/base');
+  assert.equal(gitDir('cd "$DIR" && git commit -m x', 'C:/base', 'commit'), 'C:/base');
+});
+
+test('the first push of a new repository to main passes, later ones and forced ones do not', () => {
+  const dir = repo('main');
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+  git('remote', 'add', 'origin', 'https://example.invalid/x.git');
+  assert.equal(run('git push -u origin main', dir), ALLOWED);
+  assert.equal(run('git push --force origin main', dir), BLOCKED);
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(run('git push origin main', dir), BLOCKED);
+});
+
+test('merge check reads the pull request, repository and --admin from the command', () => {
+  assert.deepEqual(mergeTarget('gh pr merge 12 --squash -R a/b'), { admin: false, target: '12', repo: 'a/b' });
+  assert.deepEqual(mergeTarget('cd x && gh pr merge --squash --subject "fix 3" --repo=a/b --admin'), { admin: true, target: null, repo: 'a/b' });
+  assert.equal(mergeTarget('gh pr view 12'), null);
+});
+
+test('merge check passes only when every latest check is done and green', () => {
+  const run = (name, conclusion, startedAt = '1', status = 'COMPLETED') => ({ name, conclusion, status, startedAt });
+  assert.equal(mergeProblem([run('ci-ok', 'SUCCESS'), run('docs', 'SKIPPED')], true), null);
+  assert.match(mergeProblem([run('test', 'FAILURE'), run('ci-ok', 'SUCCESS')], true), /failed: test/);
+  assert.match(mergeProblem([run('test', '', '1', 'IN_PROGRESS')], true), /not finished: test/);
+  assert.match(mergeProblem([run('ci-ok', 'SKIPPED')], true), /ci-ok gate did not pass/);
+  assert.equal(mergeProblem([run('ci-ok', 'CANCELLED', '1'), run('ci-ok', 'SUCCESS', '2')], true), null, 'a newer run replaces an older one');
+  assert.match(mergeProblem([{ context: 'deploy', state: 'PENDING' }], true), /not finished/);
+  assert.match(mergeProblem([], true), /nothing has tested it/);
+  assert.equal(mergeProblem([], false), null, 'a repository without workflows has nothing to wait for');
+});
+
+test('merging past the checks is blocked', () => {
+  assert.equal(run('gh pr merge 3 --admin', repo('feat/x')), BLOCKED);
+  assert.equal(run('gh api -X PUT repos/a/b/pulls/3/merge', repo('feat/x')), BLOCKED);
 });

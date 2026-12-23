@@ -1,6 +1,6 @@
 ---
 name: data-quality
-description: Designing, choosing, brainstorming and reviewing data pipelines and analysis - batch vs stream, ETL/ELT layering, idempotency, scheduling, rerun and overlap, late data, backfills, dead letters, validation, contracts, reconciliation, quarantine, deduplication, notebooks, EDA and "why don't the numbers match". Use for CSV/Parquet ingest, warehouse/dbt/Airflow models, SQL transforms, data migrations.
+description: 'Data pipelines and analysis. Use for CSV/Parquet ingest, ETL, dbt, warehouse models, notebooks, backfills, deduplication, validation, rerunning published numbers, or "why don''t the numbers match".'
 ---
 
 # Data quality

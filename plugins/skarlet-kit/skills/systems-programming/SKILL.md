@@ -1,6 +1,6 @@
 ---
 name: systems-programming
-description: Talking to hardware and the operating system — device I/O, serial and USB, syscalls, drivers, memory-mapped I/O, real-time constraints and low-latency work. Use when interfacing with a device, sensor, instrument or peripheral, writing or reviewing driver or kernel-adjacent code, handling syscalls or ioctls, debugging dropped data or timing jitter, or when the user mentions libusb, serial ports, DMA, interrupts, or real-time behaviour.
+description: 'Hardware and OS interfaces. Use for serial, USB, device drivers, syscalls, ioctls, memory-mapped I/O, DMA, interrupts, real-time timing, dropped data, or low-latency work.'
 ---
 
 # Systems Programming

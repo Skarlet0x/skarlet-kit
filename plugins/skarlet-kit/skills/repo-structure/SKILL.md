@@ -1,6 +1,6 @@
 ---
 name: repo-structure
-description: Folder and repository layouts and the documentation set per project type — web, backend, data, ML, LLM apps, Capacitor mobile, Python packages, C++ projects, Claude Code plugin repos. Use when starting or scaffolding a repo, deciding where a file or document belongs, designing or reviewing a directory layout, reorganizing a messy codebase, choosing which docs a project needs, or asking what the standard structure is.
+description: 'Folder layouts and required docs per project type. Use when scaffolding or reorganizing a repo, deciding where a file or document belongs, or choosing which docs a project needs.'
 ---
 
 # Repo Structure

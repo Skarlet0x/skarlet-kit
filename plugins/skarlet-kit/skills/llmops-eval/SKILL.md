@@ -1,6 +1,6 @@
 ---
 name: llmops-eval
-description: Designing, choosing, brainstorming and reviewing LLM and agent features - model choice, migration and deprecation, hosted vs local models, fine-tuning vs RAG vs prompting, quantization, prompts and structured output, tool calling and agents, retrieval and embeddings, evals and LLM judges, token cost, latency, caching, guardrails, rollout, monitoring, user feedback, prompt injection. Use before building or changing any prompt, model, tool, index or eval.
+description: 'LLM and agent features. Use before building or changing a prompt, model, tool, agent loop, retrieval index or eval, and for model choice, RAG, fine-tuning, structured output, LLM judges, token cost, or guardrails.'
 ---
 
 # LLMOps and evals

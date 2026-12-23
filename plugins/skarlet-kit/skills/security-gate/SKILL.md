@@ -1,6 +1,6 @@
 ---
 name: security-gate
-description: Designing, choosing, brainstorming and reviewing application security — authentication, sessions, JWT, passkeys, MFA, password reset, authorization, RLS and row-level access, IDOR, input validation, injection, XSS, CSRF, CORS, SSRF, file uploads, secrets and key rotation, leaked keys, supply chain and dependencies, rate limiting, abuse, race conditions, data protection, tenant isolation, audit logging, threat modelling. Use for security review, "is this safe", pre-launch pass, and LLM/agent security.
+description: 'Application security. Use for authentication, authorization, row-level access, input validation, injection, XSS, CSRF, file uploads, secrets, rate limiting, tenant isolation, threat models, LLM security, or "is this safe".'
 ---
 
 # Security Gate
@@ -14,7 +14,7 @@ Report findings with an exploit path (input, then consequence); a finding withou
 | Validation, injection sinks, XSS/CSP, SSRF, uploads, rate limiting, race-condition abuse, denial of wallet | `references/input-and-output.md` |
 | Layered bot/abuse defence on exposed endpoints | `references/abuse-defense.md` |
 | Secret classes and storage, rotation, crypto, dependencies, CI/release integrity | `references/secrets-and-supply-chain.md` |
-| Classification, tenant isolation, encryption layers, retention/deletion, audit logging, threat modelling | `references/data-protection.md` |
+| What to hash, encrypt or leave in plain text; classification, tenant isolation, encryption layers, retention/deletion, audit logging, threat modelling | `references/data-protection.md` |
 | Any feature that calls a model, tools, retrieval or model files | `references/llm.md` (Detect section first) |
 | Step-by-step: authentication, authorization/RLS, uploads, secrets, rate limits, PR review, leaked key, launch pass | `references/playbooks.md` |
 | Step-by-step: LLM threat model, injection, tool lockdown, PII masking, spend caps, evals, MCP review, incident | `references/playbooks-llm-security.md` |

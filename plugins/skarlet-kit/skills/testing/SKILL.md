@@ -1,6 +1,6 @@
 ---
 name: testing
-description: 'Testing and verification: smart unit tests in CI, end-to-end runs of the real product before every push, and keeping agent-written tests honest. Use when writing, reviewing or fixing tests; verifying a change works; fixing a bug; setting up E2E for web, mobile, desktop, API, CLI or data pipelines; flaky tests; snapshot, golden or approval files; mocks and fakes; property-based, fuzz or mutation testing; coverage; or a test changed to turn CI green.'
+description: 'Unit tests, end-to-end tests and verifying that a change works. Use when writing, reviewing or fixing tests, fixing a bug, setting up E2E, or dealing with flaky tests, mocks, snapshots, coverage, or a test changed to pass.'
 ---
 
 # Testing
@@ -21,7 +21,7 @@ Two layers, each used where it is strong. **Unit tests**, written from the spec 
 1. Which surface does the change reach (web, mobile, desktop, API, CLI, pipeline, LLM feature), and which user or caller flow passes through it?
 2. Does a hermetic stack exist: local auth, seeded stores with reset, controlled clock, third parties blocked or replayed? One command to start it?
 3. Which existing tests cover the touched code, and do they pass before the change?
-4. Where do the acceptance criteria come from: a spec, an issue, a failure list the owner approved? If nowhere, ask before writing assertions.
+4. Where do the acceptance criteria come from: a spec, an issue, a failure list the owner approved? If nowhere, derive a behaviour list from the request and raise only the items that are product choices.
 5. Is any part one of the isolated-test cases: authorization or tenant boundary, money or unit maths, concurrency, a parser or decoder, an incident regression?
 6. What artifact will prove the run, and where does CI keep it?
 

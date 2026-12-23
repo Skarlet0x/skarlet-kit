@@ -1,6 +1,6 @@
 ---
 name: incident-response
-description: What to do while production is broken, and what to do afterwards. Use when something is down or degraded in production, users are reporting a problem, an alert has fired, a deploy has gone wrong, data may be corrupted or exposed, or when writing a postmortem, runbook or incident log, or deciding severity, rollback versus fix forward.
+description: 'What to do while production is broken, and afterwards. Use for outages, degraded service, fired alerts, bad deploys, corrupted or exposed data, rollback versus fix forward, postmortems and runbooks.'
 ---
 
 # Incident Response

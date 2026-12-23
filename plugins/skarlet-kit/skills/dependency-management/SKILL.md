@@ -1,6 +1,6 @@
 ---
 name: dependency-management
-description: Choosing, adding, upgrading and removing dependencies across npm, pip, cargo and system packages. Use when adding a library, upgrading or auditing dependencies, resolving a version conflict or peer warning, dealing with a deprecation or breaking change, setting up or triaging Dependabot or Renovate pull requests, or when the user asks whether to use a package or how to keep dependencies current.
+description: 'Choosing, adding, upgrading and removing packages (npm, pip, cargo, system). Use for version conflicts, audits, deprecations, breaking upgrades, Dependabot or Renovate pull requests, or "should I use this library".'
 ---
 
 # Dependency Management
@@ -53,6 +53,7 @@ Little and often. A dependency two majors behind is a project; the same dependen
 
 - **Group, schedule, label.** One weekly grouped pull request per ecosystem (e.g. `github-actions`, npm dev dependencies) beats a stream of single-package pull requests nobody reads. Keep production dependencies and majors in their own groups, so a breaking change doesn't hide in a batch.
 - **Cover the CI actions too**, not just the package manager. Action versions go stale and get security fixes like any dependency.
+- **Cover every lockfile.** List them (`git ls-files | grep -E 'lock'`) and give each one a bot entry and an audit; tools in a subfolder collect advisories unnoticed.
 - **Make sure CI actually runs on the bot's pull requests.** A bot pull request showing "no checks" is untested, not passing. See `ci-cd` for trigger and token quirks.
 - **Dependabot-triggered workflows only read Dependabot secrets** and get a read-only token by default. Any workflow those pull requests rely on needs its secrets set in both places.
 - **A bot pull request that breaks CI is a migration, not a nuisance.** Adapt the code to the new version. Pinning the old version back only postpones the same work to a worse time.

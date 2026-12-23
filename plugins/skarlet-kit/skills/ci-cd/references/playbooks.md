@@ -5,6 +5,7 @@ Goal and Done-when are the contract; steps are the default route — reorder, sk
 Each: Goal · Inputs · Steps (default in bold) · Checks · Mistakes→fix · Done when. Gates and checklists: `ship-gate`, `post-deploy-verify`, the `ci-cd` SKILL.md; option space in sibling files.
 
 ## 1. Set up CI for a new repo
+Use the files in `templates/` and the install steps in `pr-loop.md`; the steps below explain what they contain and cover other hosts.
 **Goal:** merge-blocking pipeline that stops broken code, <10 min.
 **Inputs:** language/runtime + versions, package manager + lockfile, test/typecheck/build commands, deploy target, existing hooks.
 1. Read manifests, lockfile, existing scripts; create one script entrypoint (`ci` target) that runs install-frozen, typecheck, bug-class lint, unit, build. CI calls only that.

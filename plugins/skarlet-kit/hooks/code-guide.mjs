@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// PostToolUse hook for Edit, Write and MultiEdit: reads the code that was just written and, when it shows a
+// PostToolUse hook for Edit, Write and MultiEdit, and for `git commit` in a shell, which shows what scripts and sed
+// changed: reads the code that was just written and, when it shows a
 // known performance, concurrency, memory or test pattern, names the exact rule in the kit that applies.
 // Advice only: it never blocks. At most MAX_NOTES per edit, each rule once per file per session, because
 // repeated or noisy notes teach the model to skip them (Google keeps a check only below 10% "not useful").
@@ -7,15 +8,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { languageOf, strip, contexts, changedRanges } from './lib/scope.mjs';
 import { SIGNALS, FILE_TRIGGERS } from './code-signals.mjs';
 import { classify } from './lib/ledger.mjs';
+import { gitDir } from './lib/git-dir.mjs';
 import { append, read, readEvent, enabled } from './lib/state.mjs';
 
 const MAX_NOTES = 3;
 const SUPPRESSED = /\bnoqa\b|eslint-disable|\bNOLINT|@Suppress|\bnosec\b|skarlet-ignore/;
+const MAX_COMMIT_FILES = 40;
+const GIT_TIMEOUT_MS = 3000;
 const MAX_FILE_BYTES = 400 * 1024;
 const LINTER_TIMEOUT_MS = 3000;
 const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
@@ -36,6 +40,8 @@ export function analyse(file, content, ranges) {
     if (SUPPRESSED.test(raw[i] || '')) continue;
     for (const sig of SIGNALS) {
       if (!sig.langs.includes(lang)) continue;
+      // Reason: a test's data is a handful of items, so how a search over it scales does not matter.
+      if (a.isTest && sig.ref.endsWith('complexity-traps.md')) continue;
       if (!meets(sig.need, ctx[i], a)) continue;
       const line = sig.src === 'text' ? text[i] : code[i];
       const m = sig.re.exec(line);
@@ -149,9 +155,73 @@ export function render(file, hits, cwd) {
   ].join('\n');
 }
 
+// The files and 0-based line ranges the newest commit added, from a zero-context diff.
+export function commitRanges(diff) {
+  const out = new Map();
+  let file = null;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6).trim() : null;
+    const h = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!h || !file) continue;
+    const count = h[2] === undefined ? 1 : Number(h[2]);
+    if (!count) continue;
+    if (!out.has(file)) out.set(file, []);
+    out.get(file).push([Number(h[1]) - 1, Number(h[1]) + count - 2]);
+  }
+  return out;
+}
+
+function commitNotes(event) {
+  const command = event.tool_input?.command;
+  if (typeof command !== 'string' || !/\bgit\b[^\n;&|]*\bcommit\b/.test(command)) return;
+  const cwd = gitDir(command, event.cwd || process.cwd(), 'commit');
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+  const root = git('rev-parse', '--show-toplevel').trim();
+  const head = git('rev-parse', 'HEAD').trim();
+  const sid = event.session_id;
+  const seen = new Set(read(sid, 'guide').map((r) => r.k));
+  // Reason: a commit that failed or changed nothing leaves the old HEAD, which was read already or is not this session's.
+  if (seen.has(head) || Date.now() / 1000 - Number(git('log', '-1', '--format=%ct')) > 120) return;
+  append(sid, 'guide', { k: head });
+  const texts = [];
+  let left = MAX_NOTES;
+  for (const [name, ranges] of [...commitRanges(git('show', '-U0', '--no-renames', '--format=', '--no-ext-diff', 'HEAD'))].slice(0, MAX_COMMIT_FILES)) {
+    if (left <= 0) break;
+    const file = path.join(root, name);
+    if (!languageOf(file)) continue;
+    let content;
+    try {
+      if (fs.statSync(file).size > MAX_FILE_BYTES) continue;
+      content = fs.readFileSync(file, 'utf8');
+    } catch {
+      continue;
+    }
+    const fresh = [];
+    for (const h of analyse(file, content, ranges)) {
+      if (seen.has(`${h.id}|${file}`) || fresh.some((f) => f.id === h.id)) continue;
+      fresh.push(h);
+    }
+    const shown = fresh.slice(0, left);
+    if (!shown.length) continue;
+    left -= shown.length;
+    for (const h of shown) append(sid, 'guide', { k: `${h.id}|${file}` });
+    texts.push(render(file, shown, root));
+  }
+  // Reason: the closing advice is the same for every file, so it is said once.
+  return texts.map((t, i) => (i < texts.length - 1 ? t.split('\n').slice(0, -1).join('\n') : t)).join('\n');
+}
+
+function emit(text) {
+  if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } }));
+}
+
 function main() {
   if (!enabled('CODE_GUIDE')) return;
   const event = readEvent();
+  if (event?.tool_name === 'Bash' || event?.tool_name === 'PowerShell') {
+    emit(commitNotes(event));
+    return;
+  }
   const file = event?.tool_input?.file_path;
   if (typeof file !== 'string' || !file) return;
   let content;
@@ -188,7 +258,7 @@ function main() {
   const text = render(file, fresh, event.cwd);
   if (!text) return;
   for (const h of fresh.slice(0, MAX_NOTES)) append(sid, 'guide', { k: `${h.id}|${file}` });
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } }));
+  emit(text);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

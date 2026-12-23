@@ -1,6 +1,6 @@
 ---
 name: build-performance
-description: Making compilation and builds fast — C++, Rust, TypeScript and native toolchains. Use when a build or compile is slow, when setting up or tuning CMake/Ninja/cargo/tsc, when incremental builds rebuild too much, when link times dominate, or when the user asks how to speed up compiling, builds, or CI build times.
+description: 'Making compilation and builds fast (C++, Rust, TypeScript). Use when a build, compile or link is slow, incremental builds rebuild too much, or when tuning CMake, Ninja, cargo or tsc.'
 ---
 
 # Build Performance

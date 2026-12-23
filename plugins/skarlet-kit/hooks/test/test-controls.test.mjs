@@ -15,7 +15,7 @@ const HOOKS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { handle } = await import('../work-ledger.mjs');
 const gate = await import('../test-gate.mjs');
 const guard = await import('../test-guard.mjs');
-const { untested, testFailed, classify, TEST_COMMAND } = await import('../lib/ledger.mjs');
+const { unreviewed, untested, testFailed, classify, TEST_COMMAND } = await import('../lib/ledger.mjs');
 
 let sid;
 let n = 0;
@@ -116,19 +116,24 @@ function testFile(content) {
 
 const pre = (tool_input) => guard.decide({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input });
 
-test('guard asks when an edit removes assertions from a test', () => {
+test('guard stops an edit that removes assertions from a test', () => {
   const out = pre({ file_path: '/r/tests/test_cart.py', old_string: '    assert total == 3\n    assert count == 1\n', new_string: '    assert total\n' });
-  assert.equal(out.hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(out.hookSpecificOutput.permissionDecisionReason, /removes 1 assertion/);
 });
 
-test('guard asks when an edit adds a skip or focus marker', () => {
+test('guard counts assert.method() calls, not only bare assert', () => {
+  const out = pre({ file_path: '/r/tests/cart.test.mjs', old_string: 'assert.equal(a, 1);\nassert.strict.equal(b, 2);', new_string: '' });
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /removes 2 assertions/);
+});
+
+test('guard stops an edit that adds a skip or focus marker', () => {
   const js = pre({ file_path: '/r/src/cart.test.ts', old_string: 'it("adds", () => {', new_string: 'it.skip("adds", () => {' });
   assert.match(js.hookSpecificOutput.permissionDecisionReason, /adds 1 skip or focus marker/);
   const py = pre({ file_path: '/r/tests/test_cart.py', old_string: 'def test_a():', new_string: '@pytest.mark.xfail\ndef test_a():' });
-  assert.equal(py.hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(py.hookSpecificOutput.permissionDecision, 'deny');
   const kt = pre({ file_path: '/r/app/src/test/java/CartTest.kt', old_string: '@Test', new_string: '@Disabled\n@Test' });
-  assert.equal(kt.hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(kt.hookSpecificOutput.permissionDecision, 'deny');
 });
 
 test('guard stays quiet for added assertions, product code and comments', () => {
@@ -141,13 +146,13 @@ test('guard stays quiet for added assertions, product code and comments', () => 
 test('guard compares a whole-file write with the file on disk', () => {
   const file = testFile('def test_a():\n    assert a == 1\n    assert b == 2\n');
   const out = guard.decide({ tool_name: 'Write', tool_input: { file_path: file, content: 'def test_a():\n    assert a == 1\n' } });
-  assert.equal(out.hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
   assert.equal(guard.decide({ tool_name: 'Write', tool_input: { file_path: file + '.new.py', content: 'def test_a():\n    pass\n' } }), null);
 });
 
 test('guard covers every edit of a MultiEdit', () => {
   const out = pre({ file_path: '/r/tests/test_cart.py', edits: [{ old_string: 'x = 1', new_string: 'x = 2' }, { old_string: 'assert x == 1', new_string: '' }] });
-  assert.equal(out.hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
 });
 
 function repo(branch) {
@@ -162,7 +167,7 @@ function push(command, cwd, env = {}) {
   const result = spawnSync(process.execPath, [path.join(HOOKS, 'git-guard.mjs')], {
     input: JSON.stringify({ session_id: sid, tool_input: { command }, cwd }),
     encoding: 'utf8',
-    env: { ...process.env, SKARLET_KIT_SKIP_GIT_GUARD: '', SKARLET_KIT_ALLOW_UNTESTED_PUSH: '', CLAUDE_PLUGIN_OPTION_PUSH_GATE: '', ...env },
+    env: { CLAUDE_PLUGIN_OPTION_REVIEW_GATE: 'false', ...process.env, SKARLET_KIT_SKIP_GIT_GUARD: '', SKARLET_KIT_ALLOW_UNTESTED_PUSH: '', CLAUDE_PLUGIN_OPTION_PUSH_GATE: '', ...env },
   });
   return result.status;
 }
@@ -207,7 +212,160 @@ test('end to end: ledger and stop check through their scripts, and the off switc
   const on = spawnHook('test-gate.mjs', event({ hook_event_name: 'Stop' }));
   assert.equal(JSON.parse(on.stdout).decision, 'block');
   const ask = spawnHook('test-guard.mjs', event({ tool_name: 'Edit', tool_input: { file_path: '/r/tests/test_a.py', old_string: 'assert a == 1', new_string: '' } }));
-  assert.equal(JSON.parse(ask.stdout).hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(JSON.parse(ask.stdout).hookSpecificOutput.permissionDecision, 'deny');
   const quiet = spawnHook('test-guard.mjs', event({ tool_name: 'Edit', tool_input: { file_path: '/r/tests/test_a.py', old_string: 'assert a == 1', new_string: '' } }), { CLAUDE_PLUGIN_OPTION_TEST_GUARD: 'no' });
   assert.equal(quiet.stdout, '');
+});
+
+test('PowerShell runs and failures count like Bash', () => {
+  edit('/r/src/app.py');
+  run('npm test', '1 failed', { tool_name: 'PowerShell' });
+  assert.equal(untested(sid).failedAfter, 'npm test');
+  run('npm test', '3 passed', { tool_name: 'PowerShell' });
+  assert.equal(untested(sid), null);
+});
+
+test('hooks that watch shell commands match both shells', () => {
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(HOOKS, 'hooks.json'), 'utf8'));
+  const shell = Object.values(hooks).flat().filter((h) => /Bash|PowerShell/.test(h.matcher ?? ''));
+  assert.equal(shell.length, 3);
+  for (const h of shell) assert.equal(h.matcher, 'Bash|PowerShell');
+});
+
+function workspace(files) {
+  const dir = fs.mkdtempSync(path.join(DATA, 'ws-'));
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+  return dir;
+}
+
+test('a passing run limited to unrelated test files does not cover an edit', () => {
+  const dir = workspace({ 'tests/date.test.js': "import '../src/date.js'", 'tests/checkout.test.js': "import '../src/cart.js'" });
+  const cart = path.join(dir, 'src', 'cart.js');
+  edit(cart);
+  run('node --test tests/date.test.js', 'pass 3', { cwd: dir });
+  assert.deepEqual(untested(sid).files, [cart]);
+  run('node --test tests/checkout.test.js', 'pass 3', { cwd: dir });
+  assert.equal(untested(sid), null);
+});
+
+test('a run without file names, or naming a file that cannot be read, covers everything', () => {
+  edit('/r/src/cart.js');
+  run('node --test', 'pass 3', { cwd: '/r' });
+  assert.equal(untested(sid), null);
+  edit('/r/src/cart.js');
+  run('node --test tests/gone.test.js', 'pass 3', { cwd: '/r' });
+  assert.equal(untested(sid), null);
+});
+
+const HOUR = 3600 * 1000;
+function touch(file, offset) {
+  const at = new Date(Date.now() + offset);
+  fs.utimesSync(file, at, at);
+}
+
+test('files changed through the shell are untested until a pass follows, committed or not', () => {
+  const dir = repo('feat/x');
+  const git = (...args) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: dir, stdio: 'ignore' });
+  fs.writeFileSync(path.join(dir, 'old.py'), 'x = 1');
+  touch(path.join(dir, 'old.py'), -HOUR);
+  handle({ session_id: sid, hook_event_name: 'SessionStart' });
+  assert.equal(untested(sid, undefined, dir), null, 'a file older than the session is not this session\'s edit');
+  fs.writeFileSync(path.join(dir, 'app.py'), 'x = 2');
+  touch(path.join(dir, 'app.py'), 1000);
+  assert.deepEqual(untested(sid, undefined, dir).files.map((f) => path.basename(f)), ['app.py']);
+  git('add', '-A');
+  git('commit', '-qm', 'x');
+  assert.equal(push('git push -u origin feat/x', dir), 2);
+  assert.equal(gate.decide({ session_id: sid, hook_event_name: 'Stop', cwd: dir }).decision, 'block');
+  assert.equal(gate.decide({ session_id: sid, hook_event_name: 'Stop', cwd: dir }), null, 'blocks once');
+  touch(path.join(dir, 'app.py'), -1000);
+  run('pytest', '3 passed');
+  assert.equal(push('git push -u origin feat/x', dir), 0);
+});
+
+const post = (before, after, file = '/r/tests/cart.test.js') =>
+  guard.note({ hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: file, old_string: before, new_string: after } });
+
+test('guard notes a changed expectation, a vaguer check, a wider tolerance and a swallowed failure', () => {
+  assert.match(post('expect(total).toBe(90)', 'expect(total).toBe(100)'), /different expectation.*90.*100/);
+  assert.match(post('expect(total).toBe(90)', 'expect(total).toBeDefined()'), /vaguer check/);
+  assert.match(post('expect(x).toBeCloseTo(1.5, 5)', 'expect(x).toBeCloseTo(1.5, 0)'), /different tolerance/);
+  assert.match(post('expect(f()).toBe(1)', 'try { expect(f()).toBe(1) } catch {}'), /swallowed/);
+  assert.match(post('assert total == 90', 'assert total == 100', '/r/tests/test_a.py'), /different expectation/);
+  assert.match(post('assert total == 90', 'assert total is not None', '/r/tests/test_a.py'), /vaguer check/);
+  assert.match(post('assert.equal(total, 90)', 'assert.equal(total, 100)'), /different expectation/);
+});
+
+test('guard stays quiet when a test is added, moved, renamed around or made stricter', () => {
+  assert.equal(post('expect(a).toBe(1)', 'expect(a).toBe(1)\nexpect(b).toBe(2)'), null);
+  assert.equal(post('  expect(a).toBe(1)', '    expect(a).toBe(1)'), null);
+  assert.equal(post('it("a", () => { \nexpect(a).toBe(1)', 'it("b", () => { \nexpect(a).toBe(1)'), null);
+  assert.equal(post('assert drawn(a) == {"x": 1, "y": 2}', 'assert drawn(a) == {"x": 1,\n  "y": 2}', '/r/tests/test_a.py'), null);
+  assert.equal(post('self.assertFalse(again.ok)', 'self.assertFalse(again.ok, when)', '/r/tests/test_a.py'), null);
+  assert.equal(post('expect(a).toBeDefined()', 'expect(a).toBe(1)'), null);
+  assert.equal(post('expect(a).toBe(1)', 'expect(a).toBe(2)', '/r/src/cart.js'), null);
+});
+
+test('guard script sends the note after the edit and never asks there', () => {
+  const r = spawnHook('test-guard.mjs', JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: '/r/tests/test_a.py', content: 'assert a == 2' }, tool_response: { originalFile: 'assert a == 1' } }));
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.match(out.additionalContext, /different expectation/);
+  assert.equal(out.permissionDecision, undefined);
+});
+
+test('guard lets the same edit through the second time, and stops a different one', () => {
+  const event = (old_string) => ({ session_id: sid, tool_name: 'Edit', tool_input: { file_path: '/r/tests/test_cart.py', old_string, new_string: '' } });
+  assert.equal(guard.decide(event('assert a == 1')).hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(guard.decide(event('assert a == 1')), null);
+  assert.equal(guard.decide(event('assert b == 1')).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+const reviewed = (agent_type = 'skarlet-kit:code-reviewer') => handle({ session_id: sid, hook_event_name: 'SubagentStop', agent_id: 'r1', agent_type });
+
+test('code needs a review once before a push; fixing the findings does not need another', () => {
+  edit('/r/src/app.py');
+  edit('/r/tests/test_app.py');
+  assert.deepEqual(unreviewed(sid), ['/r/src/app.py']);
+  reviewed('Explore');
+  assert.equal(unreviewed(sid).length, 1, 'only a review agent counts');
+  reviewed();
+  edit('/r/src/app.py');
+  assert.deepEqual(unreviewed(sid), []);
+  edit('/r/src/new.py');
+  assert.deepEqual(unreviewed(sid), ['/r/src/new.py'], 'a file first changed after the review was not in it');
+});
+
+test('a successful push starts a new round of review, a failed one does not', () => {
+  edit('/r/src/app.py');
+  reviewed();
+  handle({ session_id: sid, hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'git push' } });
+  edit('/r/src/app.py');
+  assert.deepEqual(unreviewed(sid), []);
+  handle({ session_id: sid, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'git -C /r push -u origin feat/x' }, tool_response: { stdout: '' } });
+  edit('/r/src/app.py');
+  assert.deepEqual(unreviewed(sid), ['/r/src/app.py']);
+});
+
+test('git-guard blocks an unreviewed push, and the option turns that off', () => {
+  edit('/r/src/app.py');
+  run('pytest', '3 passed');
+  const push = (env = {}) => spawnSync(process.execPath, [path.join(HOOKS, 'git-guard.mjs')], {
+    input: JSON.stringify({ session_id: sid, tool_name: 'Bash', tool_input: { command: 'git push origin feat/x' }, cwd: DATA }),
+    encoding: 'utf8', env: { ...process.env, SKARLET_KIT_SKIP_GIT_GUARD: '', ...env },
+  });
+  const blocked = push();
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /no review has looked at/);
+  assert.equal(push({ CLAUDE_PLUGIN_OPTION_REVIEW_GATE: 'false' }).status, 0);
+  reviewed();
+  assert.equal(push().status, 0);
+});
+
+test('session start gives the working agreement, and the option turns it off', () => {
+  const start = (env = {}) => spawnSync(process.execPath, [path.join(HOOKS, 'working-agreement.mjs')], { input: '{}', encoding: 'utf8', env: { ...process.env, ...env } });
+  assert.match(JSON.parse(start().stdout).hookSpecificOutput.additionalContext, /independent review before pushing/);
+  assert.equal(start({ CLAUDE_PLUGIN_OPTION_WORKING_AGREEMENT: 'false' }).stdout, '');
 });

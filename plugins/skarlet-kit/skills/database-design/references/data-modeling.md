@@ -2,6 +2,8 @@
 
 Sources: DDIA ch3, ch5, ch6, ch12; Alexopoulos ch2-3, 6-7, 12, 14; Barrasa ch3, 9, 11; Ford ch6, ch9. Postgres examples are labelled.
 
+Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
+
 ## Choosing the model
 
 | Need | Default | Upgrade trigger (measured, not predicted) |
@@ -67,6 +69,7 @@ Sources: DDIA ch3, ch5, ch6, ch12; Alexopoulos ch2-3, 6-7, 12, 14; Barrasa ch3, 
 ## Time and history
 
 - `timestamptz`, UTC. Representation ≠ trust: device clocks never order writes; ordering comes from server-assigned sequence/version (DDIA ch9).
+- **DM-TIME-01** **A time a person types is a wall-clock time in some place's zone.** `2026-10-10T19:00:00` without an offset is read in the database session's zone, usually UTC, so 19:00 in Berlin comes back as 21:00, and an edit form that loads and saves it moves it again each time. Convert with the venue's or user's zone at one boundary, in both directions, and store the zone name beside a future appointment, because its offset can change. Test the round trip: enter 19:00, reload, expect 19:00; save another field, expect 19:00; once in summer and once in winter, with the test process in a different zone.
 - Client-originated events store three times: device event time, device send time, server receive time. Correct event time by (receive − send) (DDIA ch12).
 - **Snapshot** historically needed reference data into the record: price, tax/VAT, FX rate, plan, category label, model + prompt version. A join to the current value gives different answers on reprocessing (DDIA ch12; Alexopoulos ch14).
 - Options for changing facts: (a) snapshot on the transaction row (default for facts consumed once), (b) `valid_from/valid_to` (`tstzrange` + exclusion constraint against overlap) for facts queried "as of t", (c) append-only history/audit table via trigger or app. Pick (a) unless "as of" queries exist.
@@ -87,6 +90,7 @@ Sources: DDIA ch3, ch5, ch6, ch12; Alexopoulos ch2-3, 6-7, 12, 14; Barrasa ch3, 
 | Symptom | Check | Likely cause → fix |
 |---|---|---|
 | Numbers differ between two screens | grep for the same quantity computed twice (`sum(`, client reduce) | duplicate representation or client aggregate → one view/function |
+| A time is off by whole hours, or moves on each save | string built from date and time without offset, sent to `timestamptz` | zone lost at the write → convert with the place's zone; repair stored rows from audit or backup |
 | Historical report changes after price/rate edit | joins from fact rows to mutable reference tables | no snapshot → copy value at write; backfill from audit if possible |
 | Duplicate rows for "same" thing | `select key, count(*) … group by … having count(*)>1`; absence of UNIQUE in DDL | find-or-create on full row, or no constraint → UNIQUE + `on conflict` on natural key |
 | `parent_id` with several `kind` values | `\d`/schema: self-FK plus `type` column; recursive CTE without `cycle`/depth | overloaded edge → split tables per edge meaning; add guard |
