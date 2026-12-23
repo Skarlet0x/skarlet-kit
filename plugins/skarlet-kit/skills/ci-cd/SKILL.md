@@ -10,7 +10,7 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 ## Reference table
 | Working on | Read |
 |---|---|
-| Pipeline stages, merge gate, formatting/lint policy, speed, flaky tests, secrets, supply chain, environments, branching, repo CI checks | `references/ci-pipelines.md` |
+| Which jobs this kind of project needs and when they run, pipeline stages, merge gate, formatting/lint policy, speed, flaky tests, secrets, supply chain, environments, branching, repo CI checks | `references/ci-pipelines.md` |
 | Autonomous loop: gate workflow, independent AI review, which tests a change needs, fixing rounds, protected merge, installing it | `references/pr-loop.md`, files in `templates/` |
 | Choosing rolling / blue-green / canary / ring / shadow / A/B; feature flags and kill switches | `references/release-strategies.md` |
 | Any schema, API or queue-format change; backfills; irreversible steps; client version skew | `references/schema-and-data-rollout.md` |
@@ -39,7 +39,8 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 
 ## Gates
 - **Formatting is a transformation, not a gate.** Formatting and prose lint auto-fix and never fail CI; bug-catching lint, typecheck, tests and build block. The test for any check: would you revert a merged commit because of it? If not, it must not block.
-- **PR pipeline under 10 minutes**, with superseded runs cancelled (never deploys), caches keyed on the lockfile hash, independent jobs in parallel, and expensive matrices tiered to merge or nightly, because past 10 minutes people batch changes and lose the feedback loop.
+- **PR pipeline under 10 minutes**, with superseded runs cancelled (never deploys), caches keyed on the lockfile hash, independent jobs in parallel, and expensive matrices moved to the merge, because past 10 minutes people batch changes and lose the feedback loop.
+- **Fit the pipeline to the project, and run it on changes.** Read what ships before choosing jobs; a default that does not fit is left out, with the reason in DECISIONS. The full suite runs on the merge to `main`, not on a timer: a nightly run over unchanged code repeats the last result. Something gets a schedule only when its result can change without a commit (`references/ci-pipelines.md` → What this project needs).
 - **One aggregate required check.** Path-filtered or skipped jobs must not leave a required check pending or pass vacuously, and each test stage prints its executed count and fails on zero, since green with no tests run is the commonest false pass.
 - **Short-lived branches off `main`; `main` is always deployable; changes land through a PR, never a direct push** (the `git-guard` hook blocks plain pushes to `main`; server-side protection is the authoritative gate). Squash-merge, delete on merge. Use rulesets, not classic protection; on a solo repo skip self-approval but keep the status check. Adding a required review brings other people into the owner's workflow, so ask the owner first.
 - **The gate stands in for a reviewer.** In an agent-run repository `ci-ok` covers tests, journeys, security, weakened tests and an independent review that blocks on a concrete wrong result, and each has been seen to fail on a planted defect. Install it from `templates/` with `references/pr-loop.md`; check whether the plan can protect `main` at all.
@@ -66,7 +67,8 @@ CI exists to stop broken code reaching production, and delivery exists to expose
 7. Backfill as one giant UPDATE, or DDL without a lock timeout.
 8. Mutable action tags, privileged workflows running untrusted code, long-lived cloud keys.
 9. Tested artifact differs from the shipped artifact (rebuilt per environment).
-10. A PR with no checks read as quiet rather than untested; automation pushing with `GITHUB_TOKEN` and expecting CI to run.
+10. A standard pipeline copied onto a project it does not fit: a nightly suite, browser tests or a staging site for an app that has no web version.
+11. A PR with no checks read as quiet rather than untested; automation pushing with `GITHUB_TOKEN` and expecting CI to run.
 
 ## Review output
 For an existing pipeline, report wall-clock time, which checks block a merge, which blocking checks could never prevent an outage, what could reach production uncaught, and the last rehearsed rollback. Name the references applied.

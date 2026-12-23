@@ -12,7 +12,7 @@ How a change gets from a branch to `main` through gates alone: every property a 
 
 ## Install (agent does it; two steps belong to the person)
 1. Read the manifests and existing workflows. Extend a sound pipeline; do not add a second one beside it.
-2. Copy `templates/scripts/*.mjs` to `.github/scripts/` and `templates/workflows/pr-gate.yml` to `.github/workflows/`. Fill in every `ADAPT` line for the stack. Remove jobs the project has no use for from `needs` as well, and record why in DECISIONS.
+2. Copy `templates/scripts/*.mjs` to `.github/scripts/` and `templates/workflows/pr-gate.yml` to `.github/workflows/`. Fill in every `ADAPT` line for the stack. Start from what the project ships (`ci-pipelines.md` → What this project needs): delete jobs it has no use for, also from `needs`, and record why in DECISIONS.
 3. Give the project one `ci` command that runs types, bug-catching lint, unit tests and the build, exits non-zero when no test ran, and is the same command locally.
 4. **Person:** run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` and paste the token at its prompt, never into a chat. Reviews then use their subscription. An API key works too (`ANTHROPIC_API_KEY`; change the workflow's `env`).
 5. Merge the pipeline itself through a PR that a person reads: `integrity`, `review` and `ci-ok` run the scripts of `main`, which has none yet, so they are red on this one PR. The person merges it on GitHub, before step 6.
@@ -53,15 +53,15 @@ Decide from the diff, take every row that matches, and write the choice into the
 | Sign-in, permissions, tenant data | a matrix of role by action by owner, against the real database rules, with the denied cases | each push |
 | Money, credits, quotas, stock | property tests for "nothing created or lost", the same request twice, many at once | each push |
 | Schema or stored data | migration from empty and from the last release, old code against the new schema, row counts | in the PR |
-| Parsers, imports, uploads | malformed, huge and hostile files; fuzzing | PR; long fuzzing nightly |
+| Parsers, imports, uploads | malformed, huge and hostile files; fuzzing | PR; long fuzzing on the merge |
 | Loops, queries, lists that can grow | the path at n, 2n and 4n with a budget | in the PR |
-| Threads, async, locks | forced interleavings, cancellation, timeouts | PR; soak nightly |
+| Threads, async, locks | forced interleavings, cancellation, timeouts | PR; soak before the release |
 | Prompt, model, tool definition | paired eval against the current version | in the PR |
 | Dependency or runtime upgrade | full suite, journeys, changelog for breaking changes | in the PR |
 | Pipeline, infrastructure, config | plan or dry run, then a rehearsal on staging | PR, then staging |
 | Docs only | links and commands resolve | in the PR |
 
-Nightly on `main`: the full journey suite, mutation tests on money, permission and parser code, a dependency audit, a restore test. After deploy: smoke test, version check and the error rate during a watch window.
+On the merge to `main`: the full journey suite, and mutation tests when money, permission or parser code changed. After a deploy, where there is one: smoke test, version check and the error rate during a watch window. No nightly run by default, and only the rows that fit what the project ships (`ci-pipelines.md` → What this project needs).
 
 ## Run the loop
 1. **Before pushing:** `ci` and the affected journeys pass locally, and the review agents have been through the diff. A CI round is the slow place to learn what a local run shows.

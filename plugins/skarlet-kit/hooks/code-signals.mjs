@@ -18,6 +18,8 @@ const DM = 'database-design/references/data-modeling.md';
 const TS = 'testing/references/test-smells.md';
 const IT = 'testing/references/isolated-tests.md';
 const HS = 'testing/references/hermetic-stack.md';
+const JT = 'testing/references/journeys.md';
+const playwright = (_m, a) => a.text.some((l) => l.includes('@playwright/test'));
 const EH = 'maintainability-review/references/error-handling.md';
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -186,7 +188,13 @@ export const SIGNALS = [
   { id: 'TS-05', langs: ['py', 'js', 'kt'], need: { testFile: true }, re: /(?:\bassert\b|expect\(|assertEquals\().*(?:\b(?:datetime|date)\.(?:now|today|utcnow)\(\)|\bDate\.now\(\)|new\s+Date\(\s*\)|\bLocalDate\.now\(\))/, note: 'real clock inside an assertion: inject the clock or pin the time', ref: TS },
   { id: 'TS-06', langs: ['py', 'js', 'kt'], need: { codeFile: true }, src: 'text', re: /\bif\b[^\n]*(?:\bTESTING\b|\bIS_TEST\b|NODE_ENV\s*===?\s*["']test["']|ENV\w*\s*==\s*["']test["'])/, note: 'product code branching on the test environment: inject the behaviour instead', ref: TS },
   { id: 'TS-07', langs: ['py', 'js', 'kt'], need: { test: true, cond: true, noLoop: true }, re: /^\s*assert\b|\bexpect\(|\bassert\w*\(/, note: 'assertion inside a branch hides which case ran: one test per case, or parametrise', ref: TS },
-  { id: 'IT-01', langs: ['py'], need: { testFile: true }, re: /\b(?:Magic)?Mock\(\s*\)/, note: 'bare Mock accepts any call: create_autospec or Mock(spec=...)', ref: IT },
+  { id: 'TS-08', langs: ['py', 'js'], need: { testFile: true }, re: /(?<!\.not)\.toHaveBeenCalled\(\s*\)|\.assert_called(?:_once)?\(\s*\)/, note: 'call checked without its arguments: name them, or assert the result', ref: TS },
+  { id: 'TS-09', langs: ['py', 'js'], need: { testFile: true }, re: /\bpytest\.raises\(\s*(?:Exception|BaseException)\s*\)|(?<!\.not)\.toThrow(?:Error)?\(\s*\)/, note: 'any error passes, a typo included: name the error or its message', ref: TS },
+  { id: 'JT-01', langs: ['js'], need: { testFile: true }, check: playwright, re: /\bexpect\(\s*await\s+[^;]*\.(?:count|isVisible|isHidden|isEnabled|isChecked|textContent|innerText|inputValue)\(\s*\)\s*\)/, note: 'reads the page once without waiting: await expect(locator).toHaveCount/toBeVisible/toHaveText', ref: JT },
+  { id: 'JT-02', langs: ['js'], need: { testFile: true }, check: playwright, re: /^\s*expect(?:\.soft)?\(.*\)(?:\.not)?\.to(?:BeVisible|BeHidden|BeEnabled|BeDisabled|BeChecked|HaveText|ContainText|HaveCount|HaveValue|HaveURL|HaveTitle)\(/, note: 'page assertion without await: the test ends before it is decided', ref: JT },
+  { id: 'JT-03', langs: ['js'], need: { testFile: true }, check: playwright, re: /\.(?:click|fill|check|press|waitFor|waitForResponse|waitForURL|waitForSelector|isVisible)\([^;]*\)\s*\.catch\(\s*\(\s*\w*\s*\)\s*=>\s*(?:\{\s*\}|null|undefined|false)\s*\)/, note: 'a failed step is swallowed: remove the catch, or decide the branch from the test data', ref: JT },
+  { id: 'JT-04', langs: ['js'], need: { testFile: true }, check: playwright, re: /\.(?:click|check|uncheck|fill|tap|hover|dragTo|selectOption)\([^;]*\bforce:\s*true/, note: 'force presses what a person cannot: find what covers the element', ref: JT },
+  { id: 'IT-01', langs: ['py'], need: { testFile: true }, re: /\b(?:Magic|Async)?Mock\(\s*\)/, note: 'bare Mock accepts any call: create_autospec or Mock(spec=...)', ref: IT },
   { id: 'HS-01', langs: ['py', 'js', 'kt', 'rs'], need: { testFile: true }, re: /\btime\.sleep\(|\bwaitForTimeout\(|\bThread\.sleep\(|\bsetTimeout\(\s*[\w$]+\s*,\s*\d{3,}|\bstd::thread::sleep\(/, note: 'fixed sleep in a test: wait for the condition, or control the clock', ref: HS },
   { id: 'HS-02', langs: ['py', 'js', 'kt', 'rs'], need: { testFile: true }, src: 'text', re: /\b(?:fetch|axios\.\w+|requests\.\w+|httpx\.\w+|page\.goto|http\.get|got|urlopen|reqwest::get)\(\s*["'`]https?:\/\/(?!localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|example\.(?:com|org|net)|[\w.-]*\.(?:test|example|invalid|localhost)\b)[\w.-]+/, note: 'test calls a real host: local stack, fake or recorded response', ref: HS },
 ];

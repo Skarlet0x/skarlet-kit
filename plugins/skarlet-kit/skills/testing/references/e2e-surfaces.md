@@ -1,6 +1,6 @@
 # E2E by surface: driver, artifact, traps
 
-Which tool drives each kind of product, what each run leaves behind, and where each one flakes. Stack setup (auth, data, clock, network) is in `hermetic-stack.md`; agent use of these drivers is in `agent-verification.md`. Tools are examples (D8); the rules hold for any driver.
+Which tool drives each kind of product, what each run leaves behind, and where each one flakes. Which flows to test and what each must check is in `journeys.md`; stack setup (auth, data, clock, network) in `hermetic-stack.md`; agent use of these drivers is in `agent-verification.md`. Tools are examples (D8); the rules hold for any driver.
 
 ## Across surfaces
 - **Drive what the user drives.** The test enters through the same door as the user or caller (rendered UI, public HTTP route, installed binary) and asserts the outcome the spec names: state shown, row stored and read back, file written, message sent. Asserting that a heading exists passes on a broken page.
@@ -32,15 +32,16 @@ Which tool drives each kind of product, what each run leaves behind, and where e
 
 ## Web
 - User-facing locators (`getByRole`, `getByLabel`, `getByText`, `getByTestId` last) and web-first assertions (`await expect(locator).toBeVisible()`), never `expect(await locator.isVisible())`, which checks once and does not wait (Playwright, "Best practices").
-- Lint the specs: `eslint-plugin-playwright` rules `no-wait-for-timeout`, `prefer-web-first-assertions`, `no-raw-locators`, `no-skipped-test`, `no-focused-test`, `missing-playwright-await`, `no-networkidle`, `no-conditional-in-test`, plus `@typescript-eslint/no-floating-promises` and `tsc --noEmit`. Agents emit CSS locators and sleeps until a rule stops them.
+- Lint the specs: `eslint-plugin-playwright` rules `no-wait-for-timeout`, `prefer-web-first-assertions`, `no-raw-locators`, `no-skipped-test`, `no-focused-test`, `missing-playwright-await`, `no-networkidle`, `no-conditional-in-test`, `no-conditional-expect`, `no-force-option`, `expect-expect`, `require-to-pass-timeout`, plus `@typescript-eslint/no-floating-promises` and `tsc --noEmit`. Agents emit CSS locators and sleeps until a rule stops them.
 - `toMatchAriaSnapshot` compares the accessibility tree as YAML: a cheap structural golden that also checks roles and names, and diffs readably in review (Playwright, "Aria snapshots").
-- Trace modes: `on-first-retry` (docs' CI recommendation), `retain-on-failure` (no retries), `on` ("performance heavy", per the docs). Keep the HTML report on every run.
+- Trace modes: `on-first-retry` (docs' CI recommendation; records nothing when retries are 0), `retain-on-failure` (without retries), `retain-on-failure-and-retries` (compares the failed and the passed attempt), `on` ("performance heavy", per the docs). Keep the HTML report on every run.
 - `page.route()` for third parties: test only what you control. Log in once in a setup project and reuse `storageState` (`hermetic-stack.md`).
 - Playwright Test Agents (planner, generator, healer) explore and generate specs; the healer may mark a test skipped if it judges the feature broken, so review every skip it adds (`agent-verification.md`).
 
 ## Android (Kotlin) and iOS
+- **When it runs:** the affected flows on a local emulator before the push, the device suite in CI on the merge to `main`. No nightly run, and no browser tests for an app without a web version.
 - **Compose:** `createAndroidComposeRule`, semantics matchers (`onNodeWithText`, `onNodeWithContentDescription`, test tags last); Compose test rules wait for idle on their own, but custom async work (coroutines on other dispatchers, network) needs an `IdlingResource` or an injected test dispatcher.
-- **Espresso:** register idling resources for every background executor the screen waits on; `Thread.sleep` in instrumented tests is the usual flake.
+- **Espresso:** idling resources suit small UI tests; in larger flows wait for the condition itself (`waitUntil…`), because tracking every background task gets out of hand (Android docs, "Test stability"). `Thread.sleep` in instrumented tests is the usual flake.
 - **Emulators in CI:** disable animations (`adb shell settings put global window_animation_scale 0`, same for `transition_animation_scale` and `animator_duration_scale`), fix locale and time zone, use Gradle Managed Devices or a cached system image so boot time does not dominate *(derived)*.
 - **Maestro** drives the UI hierarchy from YAML flows with no app instrumentation; good for black-box journeys across native and WebView screens. Vendor flake-rate comparisons (Maestro vs Detox) are not independent.
 - **Visual on Android:** Roborazzi (Robolectric) or Paparazzi (layoutlib) render screens on the JVM without a device; fast enough for the PR lane.

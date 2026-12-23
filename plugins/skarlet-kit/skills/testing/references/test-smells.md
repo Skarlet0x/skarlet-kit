@@ -24,6 +24,10 @@ Framework or library behaviour; getters, setters and pass-through wrappers with 
 - **TS-07** **Conditional logic in tests**: an `if` in a test hides which branch ran; one test per case, or parametrise.
 - **One test, many reasons to fail**: unrelated assertions in one test make the failure ambiguous; one behaviour per test, named for it (`rejects a booking that overlaps an existing one`).
 
+- **TS-08** **A call check without arguments**: `toHaveBeenCalled()` and `assert_called()` pass when the call carried the wrong customer or amount. Name the arguments, or better, assert the result.
+- **TS-09** **Any error accepted**: `toThrow()` or `pytest.raises(Exception)` also passes on a typo inside the function. Name the error or its message.
+- **The same call on both sides**: `expect(total(c)).toBe(total(c))` compares the code with itself. It shows that a result is repeatable and nothing about whether it is right.
+
 ## Agent "make it green" moves
 Each row is a way to turn red to green without making the code right. The kit rule: fix the cause; if a test surface must change, say so with the reason (`agent-verification.md` → Protected test surfaces).
 | Move | What it looks like in the diff | Do instead |
@@ -31,6 +35,7 @@ Each row is a way to turn red to green without making the code right. The kit ru
 | Rewrite the expectation | expected value replaced by what the code now returns | check against the spec; fix the code or ask |
 | Tautological oracle | expected value computed by calling the function under test or a copy of its logic | value from the spec or an independent reference |
 | **TS-02** Skip or delete | `skip`, `xfail`, `.only`, `#[ignore]`, `@Ignore`, `fixme`, removed test functions | fix, or quarantine with owner and issue |
+| Keep only what passes | a generated test failed and was dropped, or never mentioned | decide from the spec: product bug, wrong test, or unclear; report the first and the last. Generators that kept only passing tests ended with suites that confirm the bug in up to 68% of buggy programs (arXiv 2412.14137) |
 | Loosen | exact match → `toContain`, `toBeTruthy`, `> 0`; tolerance widened; status range instead of status | restore the exact assertion |
 | Regenerate snapshots | `-u`, `--snapshot-update`, `cargo insta accept` in a behaviour commit | review each diff; state why the new output is right |
 | Mock the problem away | new mock of the unit under test, of the store, or of the failing collaborator | real object or fake; mock only unowned boundaries |

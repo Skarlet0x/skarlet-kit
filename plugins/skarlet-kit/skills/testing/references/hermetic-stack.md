@@ -27,7 +27,7 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - **HS-01** No fixed sleeps in tests: wait for the condition the test needs, or move the clock.
 - Server side: inject a clock (a `now` parameter or a clock interface) and set it from the test through a test-only endpoint or configuration on the local stack; never sleep to wait for an expiry *(derived)*. Fake-timer libraries (time-machine, Jest/Vitest fake timers, `tokio::time::pause`, `kotlinx-coroutines-test` virtual time) suit isolated tests.
 - Browser side: `page.clock.setFixedTime` pins `Date.now()` while timers still run; `page.clock.install` plus `pauseAt`, `fastForward` and `runFor` drive timer-based UI. Install before navigation (Playwright, "Clock").
-- Pin the time zone and locale of every process in the stack (`TZ`, `LANG`, emulator settings); then add explicit tests for the zones and month ends the product promises to handle.
+- Set the time zone and locale of every process explicitly (`TZ`, `LANG`, emulator settings), and give browser, server and database *different* zones in at least one journey that saves a time. One zone everywhere makes runs repeatable and hides every conversion bug (`journeys.md`).
 
 ## Network
 - **HS-02** Block every origin the repository does not run. A test that reaches the internet is not hermetic: it fails when the vendor is down and passes while the vendor's sandbox hides a change (Playwright, "Best practices": only test what you control).
@@ -40,8 +40,8 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - Use ephemeral ports and per-worker resources so parallel workers do not collide.
 
 ## Time budget
-- Two budgets. Pre-push: the E2E flows a change touches finish in a few minutes on a developer machine, or people and agents learn to skip them; a pre-push hook (examples: lefthook, husky, pre-commit's `pre-push` stage) selects them by tag or changed path. CI per push: unit tests, static checks and build under the `ci-cd` budget of 10 minutes. The full E2E suite runs on a schedule against `main` as the backstop.
-- Shard by historical duration, not file count (`--shard` plus a duration-aware split). Move slow outliers to their own lane rather than raising the timeout.
+- Two budgets. Pre-push: the E2E flows a change touches finish in a few minutes on a developer machine, or people and agents learn to skip them; a pre-push hook (examples: lefthook, husky, pre-commit's `pre-push` stage) selects them by tag or changed path. CI per push: unit tests, static checks and build under the `ci-cd` budget of 10 minutes. The full E2E suite runs on the merge to `main` as the backstop.
+- Shard by historical duration where the runner can. Playwright's `--shard` balances by test count (`fullyParallel`) or by file, so split slow files or move them to their own lane. Move slow outliers to their own lane rather than raising the timeout.
 - Past a size cap, adding an E2E test retires or merges one, so the suite stays fast *(practitioner advice; set the cap from the budget)*.
 - A quarantined E2E test keeps running in its non-blocking lane and keeps uploading its trace, so the flake can be diagnosed from artifacts *(derived)*.
 
