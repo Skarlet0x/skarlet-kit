@@ -18,6 +18,8 @@
 | D14 | 2026-12-21 | Accepted | Enforcement | Code-aware hooks: rule citations on edits, test checks before stopping and pushing | Extends D3, D11 |
 | D15 | 2026-12-22 | Accepted | Triggering, enforcement | A quieter kit: short descriptions, at most two skills named, replies routed by their question, shell edits covered, effects measured | Amends D11, D14 |
 | D16 | 2026-12-23 | Accepted | Delivery, enforcement | Autonomous delivery: working agreement, review before push, merge gate with independent review, production topics raised unasked | Extends D3, D5; amends D14, D15 |
+| D17 | 2026-12-23 | Accepted | Testing | Tests that can fail: required journeys, planted faults, wider inputs, six more test patterns | Extends D14 |
+| D18 | 2026-12-23 | Accepted | CI | Pipelines fitted to the project and run on changes; no nightly runs by default | Amends D13, D16 |
 
 ## D1. Skills instead of a long CLAUDE.md
 
@@ -159,3 +161,27 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
 - **Reproducing the numbers:** the raw runs are not in git, because they hold full checkouts; `bench/run.mjs` and `bench/gate.mjs` rebuild them, and a rerun gives similar, not equal, counts.
 - **Shared repositories:** in an organisation the setup script leaves repository settings and the merge method alone, asks for the organisation's own credential, and the installation is a proposal to the team.
 - **Rejected:** no check-in at all, because the owner then loses the overview of the system; a menu of options at each step, which hands the engineering back; a required human approval, which nobody can give on their own pull request; an unattended fixer as the default, because the session that wrote the change has the context; letting the reviewer block on taste or on every weak test, which blocked sound changes.
+
+## D17. Tests that can fail
+
+- **Context:** the testing skill said which layers to use and how to keep them stable. It said less about whether a green test means anything. A post-mortem of a finished web product showed well-tested code with bugs that no test was able to notice, and published studies show the same pattern.
+- **Options:** raise coverage targets; require mutation testing everywhere; ask for evidence that the important tests fail when the product is broken (chosen).
+- **Outcome:**
+  1. `testing/references/journeys.md`: a list of required journeys that CI compares with the report, what a journey that writes must check, a table from typical bugs to the test that catches them, and five faults to plant in the local stack.
+  2. Unit tests: widen the inputs before adding assertions, where expected values come from when the spec is thin, status tables with every refused cell tested, failing dependencies, and which technique fits which problem.
+  3. A generated test that fails is a finding. It is decided against the spec and reported, never dropped.
+  4. Six new `code-guide` patterns: `TS-08`, `TS-09`, `JT-01` to `JT-04`.
+  5. Corrections: one time zone for the whole stack hides conversion bugs, so one journey uses three; claims about studies now carry their scope.
+- **Checked:** the patterns were run over 625 test files with about 14,700 assertions from other projects. They reported 8 lines, all of them checks that accept any error or any call. The Playwright patterns had no match there, so only the unit tests cover them. A seventh pattern, the same call on both sides of an assertion, was dropped because it hit legitimate tests of repeatability.
+- **Not measured:** whether the new rules lead to fewer defects.
+- **Consequences:** a new journey takes longer to finish, since it has to be seen failing. The list of journeys is one more file to keep current; CI reports when it is out of date.
+- **Rejected:** a coverage threshold, because a line can run without being checked; mutation testing for all code, because of its running time and equivalent mutants.
+
+## D18. Pipelines fitted to the project, run on changes
+
+- **Context:** the kit gave one pipeline for every project, with the full end-to-end suite nightly. Applied to an Android app without a web version, it proposed a nightly run nobody needed.
+- **Options:** keep nightly as the default with exceptions; run the full suite on every pull request; run it on the merge to `main` (chosen).
+- **Outcome:** `ci-pipelines.md` starts with a table per project type: what runs on the pull request, on the merge and before a release, and what to leave out. A timer is allowed only when a result can change without a commit and somebody acts on it, and the owner is asked first. The nightly wording is gone from `ci-cd` and `testing`.
+- **Checked (2026-12-23):** asked to plan CI for a small Android app without a web version, Sonnet proposed a nightly run in 2 of 2 tries with the old text and in 0 of 2 with the new one.
+- **Consequences:** a full-suite failure shows after the merge and is tied to one change, so it is fixed or reverted before the next one. Tests that fail only now and then are seen less often than with a daily run.
+- **Rejected:** the full suite on every pull request, because emulators and large browser suites break the ten-minute budget.

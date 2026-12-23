@@ -13,9 +13,26 @@ A pipeline that fails on markdown lint, prose style, line length or an unformatt
 | Typecheck, tests, build | Blocks the merge |
 Moves, in order of payoff: (1) delete the markdown linter from CI; (2) split the lint job into `lint:fix` (runs and commits) and `lint:check` (error-level bug-catching rules only; cosmetic rules at `warn`, `--max-warnings=0` only on rules you would revert a merge for); (3) auto-fix before checking, via a pre-commit hook or a commit-back step on your own branches, so a check cannot fail on what a machine could have fixed.
 
+## What this project needs
+Answer these from the repository before writing a workflow: what ships and where it runs; which tests exist or are being added now; whether anything is deployed; what the runner minutes cost. A job without an answer is not created. Say in one line which usual parts were left out and why.
+
+| Project | On the pull request | On the merge to `main` | Before a release | Leave out |
+|---|---|---|---|---|
+| Android or iOS app, no web version | lint, unit tests, build; screens on the JVM where possible | the device suite on one emulator or simulator | signed build, upgrade from the last released version, a second OS version | nightly runs, browser tests, previews, a staging site, smoke tests against a URL |
+| Web app or site | unit, build, the affected journeys | all journeys, deploy to staging, smoke test | promotion of the same build | device matrix |
+| Service or API | unit, real database, contract tests | full integration, deploy, smoke test | load test when the change can affect it | browser and device tests |
+| Library or CLI | unit tests on the oldest and newest supported runtime | the full version matrix | install the built package in a clean environment | deploy, staging, journeys through a UI |
+| Desktop app | unit, build on the main platform | build and start on each supported platform | installer, update from the last version, signing | browser tests, staging site |
+| Data or ML pipeline | unit, a run on a small fixed sample | the full sample with its data checks | a backfill rehearsal | journeys through a UI |
+| Documents, prompts, prototypes | nothing, or one quick local check | nothing | nothing | the rest |
+
+**When something may run on a timer.** Only when the answer can change while the code stands still, and somebody acts on it: new vulnerability advisories (the host's own alerts usually cover this), a third-party API or model that changes without notice, a certificate or a backup restore on a live product, a base image that gets security fixes. Name the reader and the reason in the workflow file. Otherwise a schedule spends minutes, produces red mail nobody reads, and on some hosts is switched off silently after a quiet period. Ask the owner before adding one.
+
+**Slow suites run on the merge.** The affected flows run locally before the push, the whole suite runs once for each merge to `main`, and superseded runs are cancelled. A failure there is fixed or reverted before the next merge. Mutation tests, long fuzzing and soak tests start when the code they cover has changed, on the merge or before a release.
+
 ## Pipeline shape
 Stages, cheapest/fastest first, fail-fast: install (locked) → static (types, bug-class lint, generated-file drift) → unit → build → integration (real DB/service containers) → e2e/critical journeys → security scans → package → deploy staging → smoke → promote prod.
-- **Tiering:** before push, locally = the E2E flows the change touches, through a pre-push hook (`testing`); per-push in CI = static+unit+build (<10 min); PR/merge-queue = integration and contract tests on affected areas; nightly/scheduled = full E2E suite against `main` as the backstop, full matrix, mutation/fuzz, dependency & license audit, long LLM eval, restore test, golden replay. Don't put nightly work on the PR path.
+- **Tiering:** before push, locally = the E2E flows the change touches, through a pre-push hook (`testing`); per-push in CI = static+unit+build (<10 min); PR/merge-queue = integration and contract tests on affected areas; merge to `main` = the full E2E suite as the backstop and the full matrix; mutation tests, long fuzzing and long LLM evals when the code they cover changed; on a timer only what the section above allows. Don't put slow work on the PR path.
 - **Merge gate = one aggregate required check** ("ci-ok" job depending on all others, `if: always()` with explicit result check). Path-filtered or skipped jobs never leave a required check pending; skipped ≠ passed, so the aggregate must verify required jobs ran when their paths changed.
 - **Execution proof:** each test stage prints executed count; fail if `executed == 0` or `skipped+errored > 0` for suites that must run (the eval gate below). Green with zero tests is the commonest false pass.
 - **Build once:** CI produces the artifact tagged by commit SHA; staging and prod deploy that digest; env config injected at release (12-factor build/release/run; releases immutable, uniquely id'd, rollback = repoint). Google SRE: hermetic, reproducible builds, versioned toolchain, cherry-pick fixes onto release branch not merge back (sre.google/sre-book/release-engineering).
@@ -23,7 +40,7 @@ Stages, cheapest/fastest first, fail-fast: install (locked) → static (types, b
 - **Deploy jobs:** concurrency group per environment, never cancel-in-progress for deploys (cancel only test runs), idempotent, with manual approval or protection rule for prod, post-deploy smoke that checks the **deployed version string**, auto-rollback or halt on failed smoke.
 
 ## Gates: what is worth blocking
-| Block | Advisory/nightly | Never in CI |
+| Block | Advisory | Never in CI |
 |---|---|---|
 | typecheck, bug-class lint (floating promise, unused result, SQL string concat), unit, integration, build, migration replay, secret scan on diff, known-vulnerable *reachable* deps (high/critical, fixable) | coverage trend, bundle-size budget (block on large regressions only), perf benchmark trends, license report, dependency freshness, mutation score | prose/markdown lint, formatting failures (auto-fix instead), taste lint |
 Rules: coverage threshold as a hard gate encourages junk tests; use diff coverage on changed lines *(derived)*. Performance budgets: compare with noise-aware threshold on repeated runs (p50 of N). Security scanners: baseline existing findings, fail only on new ones, triage with expiry on suppressions.
@@ -40,7 +57,7 @@ Per-domain gates to add when the repo has the trait: eval suite (LLM) when `prom
 **Measure:** flake rate per test from CI history; top-10 flaky list reviewed weekly; time-to-quarantine.
 
 ## Test layers for pipelines (cost vs signal)
-Unit tests (smartly written against the spec, `testing`) run in CI on every push; integration with the real database (catches migration, query and authorization bugs unit tests cannot) and contract tests between deployables run on the PR; the E2E flows a change touches run locally on the hermetic stack before push, and the full E2E suite runs on a schedule against `main`; smoke runs in staging and prod. For LLM features: deterministic checks + canary prompts (trivial known-answer) at deploy; full eval on prompt/model change (see `llmops-eval`). Never mock the database for authorization tests — verify against real engine/policies.
+Unit tests (smartly written against the spec, `testing`) run in CI on every push; integration with the real database (catches migration, query and authorization bugs unit tests cannot) and contract tests between deployables run on the PR; the E2E flows a change touches run locally on the hermetic stack before push, and the full E2E suite runs on the merge to `main`; smoke runs in staging and prod, where the project has them. For LLM features: deterministic checks + canary prompts (trivial known-answer) at deploy; full eval on prompt/model change (see `llmops-eval`). Never mock the database for authorization tests — verify against real engine/policies.
 
 ## Secrets and identity in CI
 - **OIDC federation** to cloud/registry; no long-lived cloud keys; trust policy scoped to repo + branch/environment claim; short-lived tokens.
@@ -98,7 +115,7 @@ Mechanical checks that live in CI rather than in Claude hooks; each applies only
 Pair the pipeline with a plain-push block on `main` (the `git-guard` hook, escape `SKARLET_KIT_ALLOW_MAIN_PUSH=1` for a first push) and server-side branch protection requiring a PR with zero approvals on solo repos; the hook only guards Claude's sessions.
 
 ## Observability of the pipeline itself
-Track: PR time-to-green p50/p95, queue wait, flake rate, deploy frequency, lead time, **change failure rate** (share of releases needing rollback/hotfix; DORA; Huyen ch10 for prompt/model releases), time to restore. Alert on: scheduled workflow failing/not running (silent cron disable after repo inactivity), runner cost spikes, cache hit rate drop. Keep failure artifacts (logs, screenshots, traces) secret-free.
+Track: PR time-to-green p50/p95, queue wait, flake rate, deploy frequency, lead time, **change failure rate** (share of releases needing rollback/hotfix; DORA; Huyen ch10 for prompt/model releases), time to restore. Alert on: scheduled workflow, if there is one, failing/not running (silent cron disable after repo inactivity), runner cost spikes, cache hit rate drop. Keep failure artifacts (logs, screenshots, traces) secret-free.
 
 ## Detect (review signatures)
 | Symptom | Check | Likely cause → fix |

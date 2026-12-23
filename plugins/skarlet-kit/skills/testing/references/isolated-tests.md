@@ -19,13 +19,29 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - Example line: "refund larger than the captured amount → refund accepted and balance negative". The expected outcome comes from the spec, a hand calculation or an independent reference implementation, never from running the code (arXiv 2410.21136).
 - Where the spec is silent, the line goes to the owner for a decision before it becomes an assertion.
 - **Case design** (Anaya ch8): boundary values (a rule `> 0` needs 0, 1 and -1), one representative per equivalence class and no two rows from the same class, edge cases (empty, one, many, leap day, maximum length, non-ASCII, duplicate keys).
+- **Widen the inputs before adding assertions.** Of the weak spots found in a sample of benchmark test suites, more than half were inputs that were too narrow, and about a sixth weak assertions (arXiv 2604.01518). For each changed branch: the values at its boundary, each configuration, the default path, and state that already exists.
+- **When the spec is thin,** take the expected value from the next source that has one *(derived order)*: the spec or issue; a standard or an independent implementation; an invariant or round trip; a relation between two runs (a filter never adds rows); a difference from the parent commit, which is a question and not a verdict; the owner.
 - **Per category, the lines that usually matter** *(derived)*:
-  - Authorization and tenants: every operation as owner, as another tenant, as an anonymous caller, and with a forged or expired token; list and search endpoints leak other tenants' rows; run against the real policy engine. For a status that two parties share, one case per actor × current status × next status (`security-gate` → `references/authn-authz.md`).
+  - Authorization and tenants: every operation as owner, as another tenant, as an anonymous caller, and with a forged or expired token; list and search endpoints leak other tenants' rows; run against the real policy engine. For a status that two parties share, one case per actor × current status × next status (`security-gate` → `references/authn-authz.md`). Hold that table as data in the test: every cell not listed as allowed is tried and must be refused, and the stored state is read back after each refusal. Tests of the legal paths alone never meet an illegal one.
   - Money and units: rounding mode and the place it is applied, currency minor units, splitting with remainders, negative and zero amounts, overflow at the maximum, mixed currencies or units refused; values are exact decimals or integers of minor units (`maintainability-review` → `references/language-traps.md`).
   - Dates and times: what a person typed comes back unchanged after save, reload and an unrelated edit, in summer and winter, with the process in another zone.
   - Parsers and decoders: empty, truncated, oversized, wrong encoding, nested past the limit, duplicate keys, round trip loses nothing.
   - Concurrency: two writers on one record, cancel in the middle, retry after a timeout that actually succeeded, shutdown with work queued.
+  - Dependencies that fail: make each one fail once (error, timeout, empty answer, failure after half the work) and assert what the caller sees and what is stored. In five distributed systems, 92% of the catastrophic failures came from mishandled errors that the code had explicitly signalled (Yuan et al., OSDI 2014).
   - Incident regressions: the exact input and state from the incident, at the cheapest layer that reproduces it.
+
+## Which technique
+| Technique | Use when | Start with |
+|---|---|---|
+| Boundary values | an ordered limit | just below, at, just above |
+| Decision table | several conditions act together | a row per rule, plus "none matches" |
+| Pairwise | three or more independent options | all pairs; higher only where the risk asks for it |
+| Transition table | a status with rules about who may move it | every cell, the refused ones included |
+| Property | something always holds, or a round trip | the property on a few dozen inputs, more in CI |
+| Stateful property | the order of operations matters | random operations, with the invariant checked after each |
+| Contract | two parts are deployed separately | the consumer's expectation, run against the provider |
+
+Something the database decides (a constraint, a function, a policy, a type conversion, a transaction) is tested on the real engine, never on another one standing in. Pure rules stay plain unit tests.
 
 ## Property-based tests
 - Properties worth writing: round trip (`decode(encode(x)) == x`), invariants (total preserved, sorted output is a permutation, balance never negative), oracle (fast implementation equals a slow obvious one), metamorphic (adding a filter never adds rows; scaling all prices scales the total), idempotence (applying twice equals once).
@@ -39,7 +55,7 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - **Kotlin:** Kotest property testing; `jqwik` on the JVM.
 
 ## Fuzzing
-For parsers, decoders and anything reading untrusted bytes. Fuzz in a scheduled lane with the corpus in Git; each crash becomes a committed regression input in the normal suite (`ci-cd` keeps fuzz nightly).
+For parsers, decoders and anything reading untrusted bytes. Fuzz in a lane of its own when that code changes, on the merge or before a release, with the corpus in Git; each crash becomes a committed regression input in the normal suite.
 - **C and C++:** libFuzzer or AFL++ with AddressSanitizer and UndefinedBehaviorSanitizer; a fuzz target is `LLVMFuzzerTestOneInput`, free of global state and exit calls (LLVM, "libFuzzer").
 - **Rust:** `cargo fuzz` (libFuzzer, nightly toolchain); `arbitrary` for structured input (Rust Fuzz Book).
 - **Python:** Atheris (libFuzzer-based; the current source supports CPython 3.11-3.14, and PyPI lags the source, so check that the released wheel covers the interpreter in use). Hypothesis can also serve as a fuzzer for structured input.
@@ -47,12 +63,13 @@ For parsers, decoders and anything reading untrusted bytes. Fuzz in a scheduled 
 - **Kotlin/JVM:** Jazzer (JVM), back under Apache 2.0.
 
 ## Mutation testing
-The check on test quality: does any test fail when the code is wrong? Coverage only says a line ran. Mutation-guided test generation at Meta killed several times more mutants than coverage-guided generation (arXiv 2501.12862), and Böckeler used mutation score as the one objective measure of agent-written tests.
+The check on test quality: does any test fail when the code is wrong? Coverage only says a line ran. At Meta, about half of the tests that caught a mutant added no line coverage, so a coverage filter would have thrown them away (arXiv 2501.12862), and Böckeler used mutation score as the one objective measure of agent-written tests.
 - Run it on the change, not the repository: `cargo mutants --in-diff <diff file>` tests only mutants overlapping the diff (`git diff` output); its docs warn it is "not a substitute for a full test run", because an edit can leave other code less tested, and a diff touching only tests runs no mutants (mutants.rs, "Testing code changed in a diff").
 - **JavaScript/TypeScript:** StrykerJS with `--incremental` reuses results for unchanged code and tests.
 - **Python:** mutmut (or cosmic-ray); scope with its path settings to the changed modules.
 - **C and C++:** Mull (LLVM-based).
 - **Kotlin/JVM:** Pitest; Kotlin's generated bytecode produces extra equivalent mutants, so expect triage noise *(derived)*.
+- **What it cannot see:** code that is missing. A forgotten check has no line to mutate, so the failure list still comes first. StrykerJS's incremental mode ignores changed dependencies and environment, so run it in full before a release and after dependency updates.
 - **Gate** *(derived)*: surviving mutants in changed auth, money or parser code are killed with a new failure-list case or explained as equivalent; no global score threshold, which invites gaming.
 
 ## Concurrency tests
@@ -75,7 +92,7 @@ The decision of mechanism and the race catalogue are in `concurrency`; this is h
 - **Kotlin:** fakes over MockK for repositories and data sources; Android's guidance favours fakes for testability.
 
 ## Incident regressions
-Reproduce the incident at the cheapest layer that shows it, see the test fail for the reported reason, then fix (Claude Code docs, "Best practices"). If only E2E reproduces it, the regression is an E2E test. Link the incident or issue from the test name or a `Reason:` comment.
+Reproduce the incident at the cheapest layer that shows it, see the test fail for the reported reason, then fix (Claude Code docs, "Best practices"). If only E2E reproduces it, the regression is an E2E test. When the bug existed in several copies of the code, run the same test over all of them, or merge them. Link the incident or issue from the test name or a `Reason:` comment.
 
 ## Detect
 | Symptom | Check | Likely cause → fix |
@@ -95,4 +112,4 @@ Reproduce the incident at the cheapest layer that shows it, see the test fail fo
 | Authorization tested only through mocks | store doubles in auth tests | mocked policies → real engine on the local stack |
 
 ## Sources
-Beck, "Canon TDD"; Böckeler, "TDD inside the agent loop". arXiv 2410.21136, 2501.12862 (Meta ACH), 2510.09907 and Anthropic, "Property-based testing with Claude". Anaya ch8 (case design, patching, doubles), ch9 (`Mock(spec=)`); Contieri recipe 20.4. Hypothesis, fast-check, proptest docs; LLVM "libFuzzer"; Rust Fuzz Book; `google/atheris` README (3.11-3.14); Jazzer.js v4.0.0 release notes (2026-04-15); mutants.rs "in-diff"; StrykerJS "Incremental"; mutmut docs; Clang ThreadSanitizer; loom and shuttle docs; py-free-threading "Testing". Claude Code docs, "Best practices". Points not stated there are *(derived)*.
+Beck, "Canon TDD"; Böckeler, "TDD inside the agent loop". arXiv 2410.21136, 2501.12862 (Meta ACH), 2604.01518 (weak benchmark suites); Yuan et al., "Simple Testing Can Prevent Most Critical Failures" (OSDI 2014); 2510.09907 and Anthropic, "Property-based testing with Claude". Anaya ch8 (case design, patching, doubles), ch9 (`Mock(spec=)`); Contieri recipe 20.4. Hypothesis, fast-check, proptest docs; LLVM "libFuzzer"; Rust Fuzz Book; `google/atheris` README (3.11-3.14); Jazzer.js v4.0.0 release notes (2026-04-15); mutants.rs "in-diff"; StrykerJS "Incremental"; mutmut docs; Clang ThreadSanitizer; loom and shuttle docs; py-free-threading "Testing". Claude Code docs, "Best practices". Points not stated there are *(derived)*.

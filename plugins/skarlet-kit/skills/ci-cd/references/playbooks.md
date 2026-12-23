@@ -8,7 +8,7 @@ Each: Goal · Inputs · Steps (default in bold) · Checks · Mistakes→fix · D
 Use the files in `templates/` and the install steps in `pr-loop.md`; the steps below explain what they contain and cover other hosts.
 **Goal:** merge-blocking pipeline that stops broken code, <10 min.
 **Inputs:** language/runtime + versions, package manager + lockfile, test/typecheck/build commands, deploy target, existing hooks.
-1. Read manifests, lockfile, existing scripts; create one script entrypoint (`ci` target) that runs install-frozen, typecheck, bug-class lint, unit, build. CI calls only that.
+1. Read manifests, lockfile, existing scripts, and pick the row of `ci-pipelines.md` → What this project needs; skip the steps below that do not fit it. Create one script entrypoint (`ci` target) that runs install-frozen, typecheck, bug-class lint, unit, build. CI calls only that.
 2. Pin runtime/tool versions in a version file read by both local and CI.
 3. Workflow: trigger PR + push to main; `permissions: contents: read`; concurrency cancel-in-progress for non-deploy; cache keyed on lockfile hash; actions pinned to SHA.
 4. Print executed-test count; fail on zero executed.
@@ -16,7 +16,7 @@ Use the files in `templates/` and the install steps in `pr-loop.md`; the steps b
 6. Formatting: pre-commit auto-fix; no format failure in CI. Remove prose/markdown lint.
 7. Ruleset on main: require `ci-ok`, linear history, no force push, delete on merge; no self-approval gate if solo.
 8. Add integration job with real DB service if repo has DB; add secret scan on diff.
-9. Staging deploy on merge (artifact by SHA), prod behind approval, same artifact.
+9. Where something is deployed: staging deploy on merge (artifact by SHA), prod behind approval, same artifact.
 10. Add `.env.example`, document commands in CLAUDE.md/README.
 **Checks:** open a PR with a deliberately failing test → blocks; docs-only PR → merges (no stuck pending); cold-cache run passes; time-to-green measured.
 **Mistakes:** unpinned actions → pin; tests configured but none run → count check; required check name drift → keep aggregate stable.

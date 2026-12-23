@@ -35,7 +35,9 @@ jobs:
       - run: npm ci
       - run: npm run ci
 
-  # ADAPT: the user journeys and the real database, on a local stack. Delete the job when the project has neither.
+  # ADAPT: the user journeys and the real database, on a local stack. Delete the job when the project has neither, also
+  # from `needs` below. A slow device suite (Android, iOS) goes into a workflow of its own that runs on the push to main:
+  # skipped here, it would fail ci-ok.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

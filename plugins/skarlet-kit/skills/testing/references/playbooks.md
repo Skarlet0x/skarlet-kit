@@ -20,11 +20,12 @@ Drivers per surface: `e2e-surfaces.md`; stack rules: `hermetic-stack.md`; agent 
 **Inputs:** the product's most important user journey, its stores, its auth provider, its third parties.
 1. Write the stack definition: containers or the vendor's local stack for every store, a local IdP or auth emulator, migrations applied as in deployment.
 2. Write the seed and reset scripts: reference data once, per-test tenants with unique ids, reset by template clone or truncate.
-3. Pin the clock, time zone and locale; block third-party origins and add emulators or recordings for the ones the journey needs.
+3. Pin the clock and locale, and set each process's time zone (`hermetic-stack.md`); block third-party origins and add emulators or recordings for the ones the journey needs.
 4. Add an auth setup step that logs in once per role and saves the session; keep one test of the login UI.
 5. Write the journey with role locators and condition waits, asserting the outcome the spec names, including a stored-state readback.
-6. Configure artifacts: report every run, trace and screenshots on failure, uploaded by CI.
-7. Add the CI job with the executed-count floor (playbook 8) and the time budget.
+6. Prove that it can fail: break the save, the list and the permission check one at a time (`journeys.md`), and list the journey in `e2e/journeys.md`.
+7. Configure artifacts: report every run, trace and screenshots on failure, uploaded by CI.
+8. Add the CI job with the executed-count floor (playbook 8) and the time budget.
 **Common mistakes:** pointing E2E at a shared staging environment; UI login per test; recording mode left on; no artifact upload.
 **Done when:** `git clone` plus one command runs the journey green, CI shows the executed count and keeps the report, and a deliberately broken journey fails with a readable trace.
 
@@ -56,9 +57,9 @@ Drivers per surface: `e2e-surfaces.md`; stack rules: `hermetic-stack.md`; agent 
 2. Record once against the sandbox (`routeFromHAR` with `update: true`, vcrpy `record_mode="once"`, Polly.js record).
 3. (order matters) Scrub secrets at record time (headers, cookies, query keys, bodies); grep the recording before committing.
 4. Commit the recording; set replay with recording off in CI, so an unrecorded request fails.
-5. Add a scheduled job that re-records against the sandbox and diffs against the committed copy, opening an issue on change.
+5. When the vendor can change without notice and somebody will read the result, add a scheduled job that re-records against the sandbox and diffs against the committed copy, opening an issue on change.
 **Common mistakes:** retries in record mode overwriting the HAR; tokens committed; replay that silently falls through to the network.
-**Done when:** CI passes with the network blocked, the recording contains no secrets, and the re-record job runs on schedule.
+**Done when:** CI passes with the network blocked, the recording contains no secrets, and the re-record job, if there is one, has run once.
 
 ## 6. Golden or approval test for CLI or pipeline output
 **Goal:** output changes show up as a readable diff in review.
@@ -85,7 +86,7 @@ Drivers per surface: `e2e-surfaces.md`; stack rules: `hermetic-stack.md`; agent 
 **Inputs:** the test commands, the report formats, the PR template.
 1. Executed-count floor: parse JUnit XML or the runner's JSON totals; fail on zero executed and on a drop below the recorded floor. Know each runner's zero case: pytest exits 5 when nothing is collected; Jest and Playwright fail on no tests unless `passWithNoTests` is set; `cargo test` exits 0 with no tests; CTest needs `--no-tests=error`.
 2. Test-surface check *(derived)*: a script lists, for the PR diff, deleted test functions, new skip markers, changed assertion lines, snapshot and golden changes, and edits to test config, seeds or auth setup; it fails unless the PR body has a "Test changes" section.
-3. Mutation on the diff in the PR lane for the code it applies to (`cargo mutants --in-diff`, StrykerJS incremental, mutmut on changed modules); full mutation runs stay nightly.
+3. Mutation on the diff in the PR lane for the code it applies to (`cargo mutants --in-diff`, StrykerJS incremental, mutmut on changed modules); full mutation runs belong before a release.
 4. Artifact upload: reports on every run, traces on failure, with a retention period.
 5. Lint the specs (`eslint-plugin-playwright` rules, `no-floating-promises`).
 **Common mistakes:** a global mutation-score threshold; counting tests collected instead of executed; a test-surface check that blocks without a way to state a reason.
@@ -98,10 +99,10 @@ Drivers per surface: `e2e-surfaces.md`; stack rules: `hermetic-stack.md`; agent 
 2. Pre-push: tag E2E flows by area and let the pre-push hook run the areas the diff touches; start the stack once and keep it warm between runs.
 3. Speed up the stack before cutting tests: saved sessions, template-clone resets, no container restarts.
 4. CI: run unit tests in parallel shards by duration; move a slow unit test that needs real I/O to the integration lane.
-5. Schedule the full E2E suite against `main` and route its failures to the owner the same day.
+5. Run the full E2E suite on the merge to `main`; a failure is fixed or reverted before the next merge.
 6. Past the size cap, retire or merge one E2E test to add one.
-**Common mistakes:** a pre-push hook that runs the whole E2E suite; unit tests that start containers; raising timeouts; letting the scheduled backstop stay red.
-**Done when:** the pre-push run for a typical change takes a few minutes, the CI unit lane sits inside its budget, and the scheduled full run is green or owned.
+**Common mistakes:** a pre-push hook that runs the whole E2E suite; unit tests that start containers; raising timeouts; letting the run on `main` stay red.
+**Done when:** the pre-push run for a typical change takes a few minutes, the CI unit lane sits inside its budget, and the full run on `main` is green or owned.
 
 ## 10. Review an agent-written test change
 **Goal:** tests in the PR check the spec, not the implementation.
