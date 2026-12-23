@@ -1,0 +1,173 @@
+# The merge gate. One required check, `ci-ok`, passes only when every job below passed.
+# Lines marked ADAPT depend on the project. Files: .github/scripts/{ci-ok,pr-integrity,pr-review}.mjs
+name: PR gate
+
+on:
+  pull_request:
+    # ADAPT: the default branch. Reason: a pull request into another branch would bring that branch's gate scripts and
+    # could be moved to main afterwards with its green check, so it gets no check at all.
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # ADAPT: runtime, locked install, and one script that runs types, bug-catching lint, unit tests and the build.
+      # That script fails when no test ran.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run ci
+
+  # ADAPT: the user journeys and the real database, on a local stack. Delete the job when the project has neither.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: playwright-report
+          retention-days: 7
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secrets in the history
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
+      # ADAPT: the audit command of the package manager.
+      - name: Known vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=high
+
+  integrity:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - &checkout-pr
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      # Reason: the gate scripts come from the base branch, so a pull request cannot loosen its own gate.
+      - &checkout-gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: gate
+          persist-credentials: false
+      # Reason: only for these pull requests is the review skipped, so a commit by anyone else must stop them.
+      - name: Dependabot wrote every commit
+        id: bot
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+        run: |
+          others="$(gh api --paginate "$COMMITS" --jq '.[] | select(.author.login != "dependabot[bot]" or (.commit.verification.verified | not)) | .sha')"
+          if [ -n "$others" ]; then echo "Not by Dependabot: $others. Open a normal pull request with these commits."; exit 1; fi
+          echo "only=true" >> "$GITHUB_OUTPUT"
+      - name: Tests and gates not weakened without a reason
+        working-directory: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          DEPENDABOT_ONLY: ${{ steps.bot.outputs.only }}
+        # Reason: the description is read live, so a re-run sees a reason added after the push.
+        run: |
+          PR_BODY="$(gh pr view "$PR" --json body --jq .body)"
+          export PR_BODY
+          node ../gate/.github/scripts/pr-integrity.mjs "$BASE" "$HEAD"
+
+  review:
+    needs: [test, e2e, security, integrity]
+    # Reason: fork and Dependabot runs get no secrets. A fork PR therefore cannot pass here and waits for a person.
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.html_url }}
+      COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+      MINE: '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- pr-review -->")))'
+    steps:
+      - *checkout-pr
+      - *checkout-gate
+      - run: npm install --global @anthropic-ai/claude-code@2.1.357
+      - name: Review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          PR_TITLE="$(gh pr view "$PR" --json title --jq .title)"
+          PR_BODY="$(gh pr view "$PR" --json body --jq .body)"
+          export PR_TITLE PR_BODY
+          gh api --paginate "$COMMENTS" --jq "$MINE | .body" > previous.md
+          unset GH_TOKEN
+          node gate/.github/scripts/pr-review.mjs --dir pr --base "$BASE" --head "$HEAD" --out review --previous previous.md --rules gate/CLAUDE.md
+      - name: Post the report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f review/report.md ] || exit 0
+          id="$(gh api --paginate "$COMMENTS" --jq "$MINE | .id" | tail -n 1)"
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@review/report.md --silent
+          else gh api "$COMMENTS" -F body=@review/report.md --silent; fi
+
+  ci-ok:
+    if: always()
+    needs: [test, e2e, security, integrity, review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+          MAY_SKIP: ${{ github.event_name == 'push' && 'integrity,review' || github.event.pull_request.user.login == 'dependabot[bot]' && 'review' || '' }}
+        run: node .github/scripts/ci-ok.mjs

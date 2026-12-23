@@ -1,6 +1,6 @@
 ---
 name: native-code-standards
-description: Writing and reviewing C++ and Python — correctness, resource safety, and clean idiomatic design. Use when writing or reviewing C++ or Python code, designing an API or class, refactoring for readability, dealing with memory management, ownership, RAII, undefined behavior, type hints or packaging, and when the user mentions CMake, pointers, segfaults, sanitizers, mypy, or asks how to make Python or C++ cleaner, more idiomatic, or better structured.
+description: 'Writing and reviewing C++ and Python. Use for ownership, RAII, undefined behavior, segfaults, sanitizers, type hints, mypy, packaging, or making C++ or Python code safer and more idiomatic.'
 ---
 
 # Native Code Standards

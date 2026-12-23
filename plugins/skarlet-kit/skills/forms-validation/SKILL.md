@@ -1,6 +1,6 @@
 ---
 name: forms-validation
-description: Building and reviewing forms — validation, schemas, submission, error messaging and accessible form UX. Use when creating or reviewing a form, adding validation, handling submit, wiring react-hook-form or zod, debugging a form that does not save, or when the user mentions form errors, required fields, or input validation.
+description: 'Forms: schemas, validation, submission and error messages. Use when building or reviewing a form, wiring react-hook-form or zod, or debugging a form that does not save.'
 ---
 
 # Forms & Validation

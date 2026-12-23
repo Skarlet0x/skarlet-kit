@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: Method for finding the actual cause of a bug rather than a plausible one. Use when something is broken, failing intermittently, behaving differently in production than locally, or when a fix did not work, an error is not understood, or the user says it is still broken, it works on my machine, or asks why something is happening.
+description: 'Finding the actual cause of a bug. Use when something is broken, intermittent, or works locally but not in production, when a fix did not work, or when an error is not understood.'
 ---
 
 # Debugging
@@ -66,7 +66,7 @@ If you cannot trace cause to symptom, you have found *a* change that helps, not 
 
 Then:
 - Confirm the failing reproduction now passes, and that it **failed before the fix** — a test that never failed proves nothing.
-- Check for the same pattern elsewhere. Bugs of this class rarely occur once.
+- Check for the same pattern elsewhere, because copied code carries its bugs. Search for the faulty expression itself, across every language in the repository, SQL included, and list each hit as fixed or unaffected in the fix. A status bug fixed in one database function and left in three copies is still a live bug.
 - Keep the reproduction as a regression test.
 - Add the telemetry field or alert that would have shortened the investigation, since the next bug of this class should not need the longest-tenured person.
 

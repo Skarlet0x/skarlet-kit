@@ -1,6 +1,6 @@
 ---
 name: frontend-data-layer
-description: Designing, choosing, brainstorming or reviewing client-side data fetching, caching, mutations, optimistic updates, realtime subscriptions, offline queues, sync and conflicting edits. Use for useQuery/useMutation, stale-while-revalidate, cache keys and invalidation, pagination, loading/empty/error states, polling vs websockets, local-first, tombstones, request ids, or a UI that feels stale, slow or out of date.
+description: 'Client-side data: fetching, caching, mutations and sync. Use for useQuery/useMutation, cache invalidation, optimistic updates, realtime, polling, offline queues, or a UI that shows stale data.'
 ---
 
 # Frontend data layer
@@ -39,6 +39,9 @@ State and queries
 - Never copy server data into component state; derive from the query result. Linkable, refreshable or shareable state (filters, tab, page, selected id) lives in the URL.
 - Every variable the query depends on is in the key (filters, pagination, ids, locale), and the cache is cleared on sign-out, because a missing variable serves another user's or the previous result.
 - Set `staleTime` deliberately; the default of 0 refetches on every mount.
+- Shared query hooks return the error along with the data. `data ?? []` alone turns a failed load into an empty list, and someone then edits or saves over data that still exists.
+- Search, filters and sorting run where the paging runs. A browser filter over one page of 50 hides every match on the other pages.
+- An editor that saves by itself keeps its own draft: a refetch never replaces unsaved edits, and each save carries the version it was based on.
 - List queries are bounded (`database-design`); no query hook in a loop and no per-row request from a rendered list. Multiply poll interval by payload before shipping; prefer realtime or a longer interval.
 
 Mutations

@@ -17,7 +17,7 @@ Goal: structure + written decisions before code. Inputs: problem statement (no s
 9. Design it twice for the main interface and schema; write DECISIONS entries for store, style, auth, each new technology, each async hop.
 10. Write ARCHITECTURE.md (context, components, data flow, runtime diagram; labelled edges), definition of done (deployed, monitored, docs, how tested), rollback plan.
 11. Add fitness functions for the rules written (cycles, edges, dir==table); project-level checks in CI.
-Checks: every box traces to a requirement; reviewer pitfalls (Reilly list) passed; owner approved plan before scaffolding.
+Checks: every box traces to a requirement; reviewer pitfalls (Reilly list) passed; product behaviour, limits and running cost confirmed with the owner before scaffolding; engineering choices recorded in DECISIONS.
 Mistakes: starting with microservices/queues (fix: playbook 2); goals naming tools; no rollback path.
 Done when: ARCHITECTURE + DECISIONS exist, CI runs the checks, walking skeleton deployed end-to-end including monitoring.
 
@@ -116,6 +116,8 @@ Mistakes: half-migration (worst state); celebrating the launch not the shutdown;
 2. Announce and signpost; set read-only if feasible.
 3. (order matters) Export/archive data and code and test restoring the archive before anything is stopped or deleted.
 4. Stop processes and scheduled jobs; revoke keys, tokens, webhooks, DNS, OAuth apps; remove from billing.
+   - **A pause is not a closure.** Set an end date, and check what keeps running out meanwhile: backup expiry rules, the provider's restore window for paused projects, domains, certificates, credentials. Take one export that nothing deletes automatically, and restore it once.
+   - Personal data stays subject to its deletion periods and to what the terms promise users, also while the service is paused and its retention job is off.
 5. Remove links, docs, dashboards, alerts; add redirect/tombstone note.
 6. Record why, date, archive location in DECISIONS.
 7. After a quiet period, delete (permanent deletion needs owner confirmation).
@@ -133,7 +135,7 @@ Mistakes: noisy checks, allowlists edited with violations. Done when: CI red on 
 ## Detect (playbook execution)
 | Symptom | Check | Cause -> fix |
 |---|---|---|
-| Plan written with no wait for agreement | read transcript | skipped gate -> pause and ask |
+| Work paused for approval of an engineering choice | read transcript | needless stop -> decide, record it, raise only its product effect |
 | ARCHITECTURE created without alternatives in DECISIONS | read both | cosmetic docs -> add options and downsides |
 | Migration "done" yet old config/keys exist | grep old identifiers, env, jobs | half-migration -> finish playbook 8 step 7 |
 | Decommissioned repo still has live tokens | list credentials | revoke |

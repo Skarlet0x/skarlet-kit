@@ -1,6 +1,6 @@
 ---
 name: database-design
-description: Designing, choosing, brainstorming or reviewing transactional data stores (e.g. Postgres) - schema, data models, migrations, indexes, queries, concurrency and search. Use for tables, keys, normalization, soft delete, history, race conditions, idempotency, balances/credits, zero-downtime migrations, backfills, query plans, N+1, pagination, lists missing rows, connection limits and pools, row-level access cost, naming and documenting schema, duplicates, full-text search.
+description: 'Transactional database design and queries (e.g. Postgres). Use for schema, keys, migrations, indexes, query plans, N+1 queries, ORM loading, pagination, transactions, connection pools, row-level access, or full-text search.'
 ---
 
 # Database design

@@ -1,6 +1,6 @@
 ---
 name: git-workflow
-description: Git practice — commit granularity and messages, branching, merging and rebasing, resolving conflicts, tagging releases, and recovering from mistakes. Use when committing or pushing, creating a branch or PR, deciding between merge and rebase, resolving a conflict, cleaning up history, tagging a release, or when the user asks how to structure commits, what branching strategy to use, or how to undo something in git.
+description: 'Git practice. Use when committing, pushing, branching, opening a PR, merging or rebasing, resolving conflicts, cleaning up history, tagging a release, or undoing something in git.'
 ---
 
 # Git Workflow

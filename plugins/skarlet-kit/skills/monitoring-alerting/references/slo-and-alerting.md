@@ -50,7 +50,7 @@ Fire only when long AND short both exceed. Short window = fast reset. Alternativ
 | Queue | oldest-message age, not depth alone |
 | Pipeline | freshness vs SLA; row count vs previous run |
 | Client crash reporter | crash-free rate per release, and report volume floor (zero reports = suspicious) |
-Absence checks live outside the thing watched (separate scheduler/provider), or they die with it.
+Absence checks live outside the thing watched (separate scheduler/provider), or they die with it. Count `cancelled`, `skipped` and still-queued runs as "did not happen". A watchdog is finished when you have killed what it watches and seen it recover; an untested one tends to fail silently. After the second alert with the same cause, remove the dependency instead of repairing it again.
 
 ## Small counts and baselines (Bruce ch2-3)
 - n small ⇒ rate estimates are noisy; the standard error of a proportion shrinks with √n. 0 errors in 20 requests ≠ "0%": upper bound of a 95% interval is about 3/n (rule of three).

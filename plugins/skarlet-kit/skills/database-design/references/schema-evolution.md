@@ -26,6 +26,7 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - Each stage is independently reversible; keep the old representation until the new one is verified (DDIA ch13). Minimising irreversibility is what lets you move fast.
 - Rename = add new, copy, switch, drop old. Never `alter … rename` while old code runs.
 - Type change = new column + backfill + swap; in-place rewrite copies the table.
+- **Code inside the database is running code too.** A function body stored as text keeps the old name and breaks when it is called, not when the migration runs; trigger functions included. (On Postgres, views, policies and `BEGIN ATOMIC` functions follow a rename, but they block a type change or a drop.) Before the change, search the function bodies for the name (`pg_proc.prosrc`); after it, replay all migrations from empty, run a static check over every function (`plpgsql_check` on Postgres), and call each write path once per role. Recreating a function can also reset who may execute it, so compare grants with a committed list.
 - Split/merge tables: build the new table beside the old, atomic swap or view switch; keep the old for switch-back (DDIA ch11).
 
 ## Fast DDL vs slow backfill (DDIA ch3)
@@ -76,6 +77,7 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 |---|---|---|
 | Migration file contains `alter … not null`, `drop column`, `rename`, un-concurrent `create index`, `update` over whole table | grep migrations dir for these tokens | unsafe single-step change → split into expand/backfill/contract; add `concurrently` |
 | App errors after deploy, only for old installs | crash/error rate by app version | skip-unsafe or contract too early → restore column; define oldest supported client |
+| A feature fails after a schema change that applied cleanly | call every database function and write path once; `plpgsql_check` | function body still uses the old name or type → fix all of them together, add the check to CI |
 | Rows with `null` in new column after "backfill" | `select count(*) where new is null` | writers not deployed first, or backfill not idempotent → rerun, ensure writers dual-write |
 | Replica lag / lock waits during migration | `pg_stat_activity`, `pg_locks`, lag metric | giant transaction or DDL queued behind a long txn → batches, `lock_timeout` |
 | INVALID index in catalog | `select … from pg_index where not indisvalid` | failed concurrent build → drop and rebuild |

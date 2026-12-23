@@ -1,6 +1,6 @@
 ---
 name: web-standards
-description: Web app quality beyond accessibility — SEO, metadata, Core Web Vitals, bundle size, and the routing failures that only appear in production. Use when building or reviewing a web page or SPA, adding routes, setting meta tags or Open Graph, optimizing load performance, fixing layout shift, or when the user mentions Lighthouse, SEO, sitemap, sharing previews, or slow page loads.
+description: 'Web page quality beyond accessibility. Use for SEO, meta tags, sharing previews, sitemaps, Core Web Vitals, bundle size, layout shift, slow page loads, or routes that fail only in production.'
 ---
 
 # Web Standards

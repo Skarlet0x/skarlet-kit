@@ -20,8 +20,9 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - Where the spec is silent, the line goes to the owner for a decision before it becomes an assertion.
 - **Case design** (Anaya ch8): boundary values (a rule `> 0` needs 0, 1 and -1), one representative per equivalence class and no two rows from the same class, edge cases (empty, one, many, leap day, maximum length, non-ASCII, duplicate keys).
 - **Per category, the lines that usually matter** *(derived)*:
-  - Authorization and tenants: every operation as owner, as another tenant, as an anonymous caller, and with a forged or expired token; list and search endpoints leak other tenants' rows; run against the real policy engine.
+  - Authorization and tenants: every operation as owner, as another tenant, as an anonymous caller, and with a forged or expired token; list and search endpoints leak other tenants' rows; run against the real policy engine. For a status that two parties share, one case per actor × current status × next status (`security-gate` → `references/authn-authz.md`).
   - Money and units: rounding mode and the place it is applied, currency minor units, splitting with remainders, negative and zero amounts, overflow at the maximum, mixed currencies or units refused; values are exact decimals or integers of minor units (`maintainability-review` → `references/language-traps.md`).
+  - Dates and times: what a person typed comes back unchanged after save, reload and an unrelated edit, in summer and winter, with the process in another zone.
   - Parsers and decoders: empty, truncated, oversized, wrong encoding, nested past the limit, duplicate keys, round trip loses nothing.
   - Concurrency: two writers on one record, cancel in the middle, retry after a timeout that actually succeeded, shutdown with work queued.
   - Incident regressions: the exact input and state from the incident, at the cheapest layer that reproduces it.

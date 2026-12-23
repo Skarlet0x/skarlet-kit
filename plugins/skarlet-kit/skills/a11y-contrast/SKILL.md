@@ -1,6 +1,6 @@
 ---
 name: a11y-contrast
-description: Accessibility audit for UI, with contrast measured arithmetically rather than estimated. Use when auditing or fixing accessibility, checking WCAG compliance or contrast ratios, reviewing colors and design tokens for legibility, adding icon-only buttons or form inputs, or when the user mentions a11y, axe, Lighthouse accessibility, screen readers, or keyboard navigation.
+description: 'Accessibility audit and fixes for UI, with contrast computed by script. Use for WCAG, a11y, contrast ratios, screen readers, keyboard navigation, or when adding icon-only buttons, inputs or color tokens.'
 ---
 
 # Accessibility & Contrast

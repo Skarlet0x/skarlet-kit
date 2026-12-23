@@ -1,6 +1,6 @@
 ---
 name: project-bootstrap
-description: Set up a new or existing repo with the kit's conventions — a thin CLAUDE.md (100 lines at most), the required docs for the project type, sensible gitignore, the right skills wired in, and the rest of the .claude/ layout (settings, rules, agents, hooks, .mcp.json) added only where it earns its place. Use when starting a new project, initializing a repo, onboarding an existing codebase to these standards, deciding whether something belongs in a skill vs. a rule vs. a hook vs. an agent, or when the user asks to set up CLAUDE.md, .mcp.json, or apply their standards to a project.
+description: 'Setting up a repo with the kit''s conventions. Use when starting a project, onboarding a codebase, writing CLAUDE.md or .mcp.json, or deciding between a skill, rule, hook and agent.'
 ---
 
 # Project Bootstrap
@@ -70,11 +70,13 @@ An agent is a different *actor*: its own tool list, sometimes its own model, inv
    - If `.claude/settings.local.json` exists, it's gitignored — same reasoning as `.env`, and same check for whether it's already tracked.
    - `CLAUDE.local.md` gitignored; no `.md` outside the location rule's allow-list; no `.github/` copy shadowing a `docs/` health file; `docs/` not the Pages source.
 
-5. **Name the relevant skills** in `CLAUDE.md` so they are discoverable, but do not restate their content.
+5. **Install the merge gate** when the repo holds code that ships and has no equivalent: `ci-cd` → `references/pr-loop.md`. Say which two steps need the user.
 
-6. **Decide if this repo needs more than `CLAUDE.md` + skills.** Most don't. Add a rule, hook, agent, or `.mcp.json` only for a concrete case from the table above — never as an "in case we need it later" scaffold. An empty `.claude/rules/` or `.claude/hooks/` directory is worse than no directory: it signals a convention nobody followed through on.
+6. **Name the relevant skills** in `CLAUDE.md` so they are discoverable, but do not restate their content.
 
-7. **For an existing codebase**, offer a baseline pass rather than running it unasked: `ship-gate` at phase `internal` to see where it stands, and `maintainability-review` on recent work.
+7. **Decide if this repo needs more than `CLAUDE.md` + skills.** Most don't. Add a rule, hook, agent, or `.mcp.json` only for a concrete case from the table above — never as an "in case we need it later" scaffold. An empty `.claude/rules/` or `.claude/hooks/` directory is worse than no directory: it signals a convention nobody followed through on.
+
+8. **For an existing codebase**, offer a baseline pass rather than running it unasked: `ship-gate` at phase `internal` to see where it stands, and `maintainability-review` on recent work.
 
 ## What goes in CLAUDE.md
 

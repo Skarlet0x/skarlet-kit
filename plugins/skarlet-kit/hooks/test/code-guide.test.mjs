@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 // Run: node --test plugins/skarlet-kit/hooks/test/code-guide.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,12 +63,16 @@ const CASES = [
   ['PL-KT-01', 'a.kt', 'suspend fun f() {\n    Thread.sleep(100)\n}\n', 'fun f() {\n    Thread.sleep(100)\n}\n'],
   ['PL-KT-02', 'a.kt', 'suspend fun f() {\n    try { g() } catch (e: Exception) { log(e) }\n}\n', 'fun f() {\n    try { g() } catch (e: Exception) { log(e) }\n}\n'],
   ['MG-PY-01', 'a.py', 'class A:\n    @lru_cache\n    def f(self, x):\n        return x\n', '@lru_cache(maxsize=256)\ndef f(x):\n    return x\n'],
+  ['MG-CACHE-01', 'a.js', 'export function make(f) {\n  const cache = new Map();\n  return {\n    get: (id) => cache.get(id),\n  };\n}\n', 'export function make(f) {\n  const cache = new Map();\n  return {\n    set(id, v) {\n      cache.set(id, v);\n      if (cache.size > 500) cache.delete(cache.keys().next().value);\n    },\n  };\n}\n'],
+  ['MG-CACHE-01', 'b.ts', 'const priceCache = new Map<string, number>();\n', 'function sum(xs) {\n  const memo = new Map();\n  for (const x of xs) memo.set(x, 1);\n  return total;\n}\n'],
+  ['MG-CACHE-01', 'c.py', '_cache = {}\n', '_cache = {}\n\ndef put(k, v):\n    _cache[k] = v\n    if len(_cache) > 500:\n        _cache.pop(next(iter(_cache)))\n'],
   ['MG-PY-02', 'a.py', '@functools.cache\ndef f(x):\n    return x\n', '@functools.lru_cache(maxsize=256)\ndef f(x):\n    return x\n'],
   ['PT-01', 'a.py', 'for u in urls:\n    r = requests.get(u)\n', 'r = requests.get(url)\n'],
   ['PT-02', 'a.py', 'def get(u):\n    c = httpx.Client()\n    return c.get(u)\n', 'client = httpx.Client()\ndef get(u):\n    return client.get(u)\n'],
   ['PT-02', 'b.ts', 'export async function handler() {\n  const db = new PrismaClient();\n}\n', 'const db = new PrismaClient();\nexport async function handler() {\n  return db.user.findMany();\n}\n'],
   ['IQ-01', 'a.py', 'for u in users:\n    cursor.execute(q, (u.id,))\n', 'cursor.execute(q, (ids,))\n'],
   ['PT-03', 'a.py', 'for r in rows:\n    cur.run("INSERT INTO t VALUES (%s)", r)\n', 'cur.run("INSERT INTO t VALUES (%s)", r)\n'],
+  ['DM-TIME-01', 'a.ts', 'const at = `${input.date}T${time}:00`;\n', 'const at = `${input.date}T${time}:00Z`;\nconst b = `${d}T${t}:00${offset}`;\nconst c = `Row${n}Total`;\nconst day = new Date(`${d}T12:00:00`);\n'],
   ['EH-01', 'a.py', 'try:\n    f()\nexcept Exception:\n    pass\n', 'try:\n    f()\nexcept ValueError:\n    log()\n'],
   ['TS-01', 'tests/test_a.py', 'def test_a():\n    assert len(rows) > 0\n', 'def test_a():\n    assert result == 3\n'],
   ['TS-02', 'a.test.ts', 'it.skip("works", () => {});\n', 'it("works", () => {});\n'],
@@ -205,4 +210,40 @@ test('the option CODE_GUIDE=off turns the hook off', () => {
     env: { ...process.env, CLAUDE_PLUGIN_DATA: dir, CLAUDE_PLUGIN_OPTION_CODE_GUIDE: 'off' },
   });
   assert.equal(r.stdout, '');
+});
+
+test('a set is not mistaken for a list, whichever way it was assigned', () => {
+  const quiet = (code) => assert.ok(!analyse('a.py', code, null).some((h) => h.id === 'CT-PY-01'), code);
+  const loud = (code) => assert.ok(analyse('a.py', code, null).some((h) => h.id === 'CT-PY-01'), code);
+  quiet('def f(xs):\n    found, seen = [], set()\n    for x in xs:\n        if x in seen:\n            continue\n');
+  quiet('def f(xs):\n    ids = []\n    return ids\n\ndef g(xs, rows):\n    ids = {r.id for r in rows}\n    for x in xs:\n        if x in ids:\n            pass\n');
+  quiet('ids = []\ndef g(xs, ids):\n    for x in xs:\n        if x in ids:\n            pass\n');
+  loud('def f(xs):\n    seen, found = [], set()\n    for x in xs:\n        if x in seen:\n            continue\n');
+  loud('SEEN = []\ndef f(xs):\n    for x in xs:\n        if x in SEEN:\n            continue\n');
+});
+
+test('performance rules stay out of test files', () => {
+  assert.deepEqual(analyse('tests/test_a.py', 'def test_a():\n    lines = []\n    for x in xs:\n        if x in lines:\n            pass\n', null).filter((h) => h.id.startsWith('CT-')), []);
+});
+
+test('code written by a script is read when it is committed, in the directory the command names', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-git-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: dir, stdio: 'ignore' });
+  git('init', '-q');
+  fs.writeFileSync(path.join(dir, 'old.py'), 'def f(q):\n    return q.pop(0)\n');
+  git('add', '-A');
+  git('commit', '-qm', 'one');
+  fs.appendFileSync(path.join(dir, 'old.py'), '\n\ndef g():\n    return 1\n');
+  fs.writeFileSync(path.join(dir, 'new.py'), 'def f(xs):\n    seen = []\n    for x in xs:\n        if x not in seen:\n            seen.append(x)\n');
+  git('add', '-A');
+  git('commit', '-qm', 'two');
+  const script = fileURLToPath(new URL('../code-guide.mjs', import.meta.url));
+  const env = { ...process.env, CLAUDE_PLUGIN_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'guide-data-')) };
+  const go = (command) => execFileSync(process.execPath, [script], { env, encoding: 'utf8', input: JSON.stringify({ session_id: 's', hook_event_name: 'PostToolUse', tool_name: 'Bash', cwd: os.tmpdir(), tool_input: { command } }) });
+  assert.equal(go(`cd "${dir}" && git status`), '', 'other git commands are not read');
+  const note = JSON.parse(go(`cd "${dir}" && git add -A && git commit -m "two"`)).hookSpecificOutput.additionalContext;
+  assert.match(note, /new\.py/);
+  assert.match(note, /CT-PY-01/);
+  assert.doesNotMatch(note, /old\.py/, 'lines the commit did not add are left alone');
+  assert.equal(go(`git -C "${dir}" commit -m "two"`), '', 'the same commit is read once');
 });

@@ -1,6 +1,6 @@
 # Complexity traps: accidental quadratic work and structure choice
 
-In-memory algorithmic cost per language: the patterns that pass a test with 100 items and time out at 100,000. Query-level N+1, indexes and unbounded results are in `database-design` → `references/indexing-and-queries.md`; the measurement method (scaling runs, profiling) is in `profiling-methodology.md`; memory growth in `memory-and-gc.md`. Regex backtracking on untrusted input is a security finding: `security-gate`.
+In-memory algorithmic cost per language: the patterns that pass a test with 100 items and time out at 100,000. What each structure costs in memory is in `compact-data.md`. Query-level N+1, indexes and unbounded results are in `database-design` → `references/indexing-and-queries.md`; the measurement method (scaling runs, profiling) is in `profiling-methodology.md`; memory growth in `memory-and-gc.md`. Regex backtracking on untrusted input is a security finding: `security-gate`.
 
 Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees the pattern in new code; keep the ID when you edit the rule.
 
@@ -8,7 +8,7 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 - **Judge by the largest n the input can reach in production**, including growth over the product's life, not by the test fixture. n bounded by a constant (config keys, menu items, enum members, a page of 50) means the quadratic form is a note at most; n from user data, a table, an API response list, a directory or a file means treat it as unbounded *(derived)*.
 - **A quadratic pattern is a finding only when n is unbounded.** State the assumed n in the finding ("`orders` is per-customer, unbounded; at 10^5 this is 10^10 comparisons"), so the reviewer can disagree with the number instead of the principle.
 - **Confirm with a scaling run, not a reading**: time at n, 2n, 4n; time ×4 per doubling is quadratic (`profiling-methodology.md`). Agents generate the simplest loop that passes the sample, so "fine on 100 items, timeout at 10,000" is the expected failure (Osmani ch5, ch8).
-- **Small n favours simple code**: a linear scan over a few dozen contiguous items often beats a hash lookup; do not replace it without a measurement, and document the bound that makes it safe *(derived)*.
+- **Small n favours simple code**: replacing a scan over a handful of items is not worth a change, and in compiled languages a scan over a few dozen contiguous values often beats a hash lookup *(derived)*. Not so in Python: a set answered a miss faster than a list from about 4 to 8 integers on 3.14 (measured), so use one whenever the items are hashable and reused.
 - **Use the library's sort, search, heap and graph routines**; a hand-written one is slower and more often wrong.
 
 ## Choosing a structure by access pattern

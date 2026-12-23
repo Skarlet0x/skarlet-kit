@@ -14,7 +14,29 @@ Special handling: biometrics and voiceprints (speaker-verification embeddings ar
 - Search/vector indexes and embeddings carry source sensitivity and must honour deletion and access filters (llm.md).
 - Test and staging use synthetic or irreversibly masked data; production dumps never go to laptops.
 
-## 3. Encryption: choose layers by threat
+## 3. Hash, encrypt or plain text
+Three questions, in order: does it need storing at all? Must anyone read the original again? What happens if the table leaks?
+
+| The value | Store it | Why |
+|---|---|---|
+| Password, PIN, access code | slow salted hash (Argon2id), plus a server-side pepper and few attempts when it is short | only compared, never read; people choose guessable ones, and four digits fall in seconds to any hash alone |
+| API key, session token, reset or invite link you issue | SHA-256 of a random value of at least 128 bits; keep a short visible prefix to recognise it | only compared; random enough that a fast hash is safe |
+| One-time code (6 digits) | HMAC with a server key, minutes of validity, few attempts | a plain hash of a million possibilities is reversible |
+| Third-party key or refresh token you must send again | encrypted with a key from the secrets store | a hash cannot be sent |
+| Government id, health note, bank account, voiceprint | encrypted per field, or not stored | must be read back; serious harm when leaked |
+| The same, but you must find or deduplicate by it | encrypted, plus an HMAC of the normalised value for equality search | a plain hash of an email or phone number can be guessed from a list |
+| Card number | never: the payment provider's token | compliance scope |
+| Name, email, address, messages, order history | plain text, behind access rules and disk encryption | the product reads and searches them; protection is who may query |
+| Prices, settings, public content, ids, feature flags | plain text | not secret; encrypting costs search and adds failure |
+| File integrity, cache key, duplicate check | SHA-256, or a fast non-crypto hash inside one process | nothing to hide |
+| Signed link, webhook, cookie | HMAC over the exact bytes, compared in constant time | proves origin; does not hide content |
+
+- Hashing is one-way and encryption is reversible; Base64 is neither. A hashed email or phone number is still personal data, because it can be guessed and matched.
+- Never write your own scheme, use a fast hash for passwords, reuse a nonce, or use MD5 or SHA-1 where someone could forge the input. Use the platform's authenticated encryption (AES-GCM, XChaCha20-Poly1305) and random generator.
+- In transit everything is TLS. In logs, URLs, analytics and error reports secrets do not appear in any form.
+- Changing the scheme: store algorithm and version with the value, rehash at the next sign-in, re-encrypt in batches, keep the old key until the last row has moved.
+
+## 3b. Encryption: choose layers by threat
 
 | Layer | Protects against | Doesn't protect against | Use |
 |---|---|---|---|
@@ -82,6 +104,8 @@ Insecure design (A06) = a missing control no code fix patches: no per-user quota
 ## Detect (symptom -> check -> cause -> fix)
 | Symptom | Check | Cause -> Fix |
 |---|---|---|
+| Password, token or code readable in the table | look at one row; grep the write path for the hash call | stored as is -> hash (table in section 3), force a reset or rotate |
+| Short code or phone number "protected" by a plain hash | key space against hash speed | guessable -> HMAC with a server key, attempt limit |
 | Response contains fields UI doesn't show | call endpoints as low-priv user, diff keys vs UI needs; grep `select *`, `.toJSON()`, model serialisation | over-exposure -> explicit response schema |
 | Sensitive data in logs/analytics/error tracker | grep logger calls with objects (`req`, `user`, `body`); sample real logs for emails, tokens, `Bearer` | leakage -> redact at source, allowlist fields |
 | No `tenant_id` predicate on a query/cache key/storage path | grep queries on tenant tables; list cache key builders and storage paths | cross-tenant leak -> default scope + RLS + keyed caches |

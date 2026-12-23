@@ -7,6 +7,12 @@
   "homepage": "https://github.com/Skarlet0x/skarlet-kit",
   "repository": "https://github.com/Skarlet0x/skarlet-kit",
   "userConfig": {
+    "working_agreement": {
+      "type": "boolean",
+      "title": "Working agreement",
+      "description": "At session start, give Claude the rules for autonomous delivery: check in once with a proposal that is ready to approve, settle the smaller engineering questions, raise product ones, verify, get a review, and report the outcome first.",
+      "default": true
+    },
     "code_guide": {
       "type": "boolean",
       "title": "Code guide",
@@ -28,7 +34,19 @@
     "test_guard": {
       "type": "boolean",
       "title": "Test-weakening guard",
-      "description": "Ask before an edit removes assertions from a test file or adds a skip or focus marker.",
+      "description": "Stop an edit that removes assertions from a test file or adds a skip or focus marker once, so Claude fixes the code instead or says which behaviour changed.",
+      "default": true
+    },
+    "review_gate": {
+      "type": "boolean",
+      "title": "Review before pushing",
+      "description": "Block git push until a review agent has looked at the code this session changed.",
+      "default": true
+    },
+    "merge_gate": {
+      "type": "boolean",
+      "title": "Green checks before merging",
+      "description": "Block gh pr merge while a check of the pull request is red, running or missing.",
       "default": true
     }
   }

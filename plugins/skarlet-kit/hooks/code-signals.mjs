@@ -14,6 +14,7 @@ const PL = 'concurrency/references/per-language.md';
 const MG = 'performance/references/memory-and-gc.md';
 const PT = 'performance/references/performance-techniques.md';
 const IQ = 'database-design/references/indexing-and-queries.md';
+const DM = 'database-design/references/data-modeling.md';
 const TS = 'testing/references/test-smells.md';
 const IT = 'testing/references/isolated-tests.md';
 const HS = 'testing/references/hermetic-stack.md';
@@ -25,13 +26,74 @@ const LIST_PY = '(?:\\[|list\\()';
 const LIST_JS = '(?:\\[|Array\\.from\\(|new Array\\(|[\\w.]+\\.(?:map|filter|slice|concat)\\()';
 const LIST_KT = '(?:(?:mutable)?[lL]istOf\\(|ArrayList\\(|[\\w.]+\\.(?:map|filter|toList)\\b)';
 
+// A cache that outlives one call (module level, on an object, or in a closure that is returned) and is never
+// trimmed by size. Reason: a map local to one call is freed with the call.
+function unboundedCache(m, a, i) {
+  const name = esc(m[1]);
+  if (new RegExp(`\\b${name}\\.size\\b|\\blen\\((?:\\w+\\.)?${name}\\)|\\b${name}\\.(?:popitem\\(|keys\\(\\)\\.next)`).test(a.full)) return false;
+  const line = a.code[i];
+  if (!/^\s/.test(line) || /(?:\bthis|\bself|\bcls)\.\s*#?\w+\s*(?::[^=]+)?=/.test(line) || /^\s+(?:(?:private|public|readonly|static)\s+|#)/.test(line)) return true;
+  const indent = line.search(/\S/);
+  for (let j = i + 1; j < a.code.length; j++) {
+    const next = a.code[j];
+    if (!next.trim()) continue;
+    if (next.search(/\S/) < indent) return false;
+    if (next.search(/\S/) === indent && /^\s*return\s*(?:\{|\(|async\b|function\b|\w+\s*=>)/.test(next)) return true;
+  }
+  return false;
+}
+
+function topLevelParts(s) {
+  const parts = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < s.length; i++) {
+    if ('([{'.includes(s[i])) depth++;
+    else if (')]}'.includes(s[i])) depth--;
+    else if (s[i] === ',' && depth === 0) {
+      parts.push(s.slice(from, i));
+      from = i + 1;
+    }
+  }
+  return [...parts, s.slice(from)].map((p) => p.trim());
+}
+
+// Whether `name` holds a list at line i: the nearest assignment above it in the same or an enclosing scope decides.
+// Reason: the same name is often a list in one function and a set in the next.
+function isListPy(a, name, i) {
+  const starts = new RegExp(`^${LIST_PY}`);
+  const param = new RegExp(`[(,*]\\s*${esc(name)}\\s*[,:=)]`);
+  let scope = Infinity;
+  for (let j = i; j >= 0; j--) {
+    const line = a.code[j];
+    if (!line.trim()) continue;
+    const indent = line.search(/\S/);
+    if (indent > scope) continue;
+    if (/^\s*(?:async\s+)?def\b/.test(line)) {
+      if (j < i && indent >= a.code[i].search(/\S/)) continue;
+      if (param.test(line)) return false;
+      scope = indent;
+      continue;
+    }
+    const m = /^\s*([\w\s,*]+?)\s*(?::[^=]+)?=(?!=)\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const names = m[1].split(',').map((n) => n.trim());
+    const at = names.indexOf(name);
+    if (at < 0) continue;
+    if (names.length === 1) return starts.test(m[2]);
+    const values = topLevelParts(m[2]);
+    return values.length === names.length && starts.test(values[at]);
+  }
+  return false;
+}
+
 // Python `x in name` / `x not in name` that is a membership test, not a for-loop target.
 function pyMembership(_m, a, i) {
   const line = a.code[i];
   for (const m of line.matchAll(/\b(?:not\s+)?in\s+([A-Za-z_]\w*)\b(?!\s*[.(\[])/g)) {
     const before = line.slice(0, m.index);
     if (/\bfor\s+(?:(?!\b(?:in|if)\b)[\w\s,()*[\]])+$/.test(before)) continue;
-    if (definedAs(a, m[1], LIST_PY)) return true;
+    if (isListPy(a, m[1], i)) return true;
   }
   return false;
 }
@@ -39,7 +101,7 @@ function pyMembership(_m, a, i) {
 export const SIGNALS = [
   // Python: accidental quadratic work
   { id: 'CT-PY-01', langs: ['py'], need: { loop: true }, re: /\bin\s+[A-Za-z_]/, check: pyMembership, note: 'membership test on a list inside a loop: build a set once', ref: CT },
-  { id: 'CT-PY-01', langs: ['py'], need: { loop: true }, re: /\b([A-Za-z_]\w*)\.(index|count|remove)\(/, check: (m, a) => definedAs(a, m[1], LIST_PY), note: 'list search inside a loop: build a set or dict once', ref: CT },
+  { id: 'CT-PY-01', langs: ['py'], need: { loop: true }, re: /\b([A-Za-z_]\w*)\.(index|count|remove)\(/, check: (m, a, i) => isListPy(a, m[1], i), note: 'list search inside a loop: build a set or dict once', ref: CT },
   { id: 'CT-PY-02', langs: ['py'], re: /\.pop\(0\)|(?<!sys\.path)\.insert\(0,|\bdel\s+\w+\[0\]/, note: 'removing from or inserting at the front of a list: use collections.deque', ref: CT },
   { id: 'CT-PY-03', langs: ['py'], need: { loop: true }, re: /\bbisect\.insort\w*\(|\binsort\w*\(/, note: 'sorted insert per item: batch then sort, or use a heap', ref: CT },
   { id: 'CT-PY-04', langs: ['py'], need: { loop: true }, re: /\b(\w+)\s*=\s*\1\s*\+\s*[[(]|\bsum\(\s*[\w.]+\s*,\s*\[\]\s*\)|\bpd\.concat\(\s*\[\s*\w+\s*,/, note: 'accumulator copied on every step: append, then combine once', ref: CT },
@@ -100,6 +162,7 @@ export const SIGNALS = [
   // Memory
   { id: 'MG-PY-01', langs: ['py'], re: /^\s*@(?:functools\.)?(?:lru_cache|cache)\b/, check: (_m, a, i) => /def\s+\w+\s*\(\s*self\b/.test(a.code.slice(i + 1, i + 4).join(' ')), note: 'lru_cache on a method keeps every instance alive: module-level function with explicit keys', ref: MG },
   { id: 'MG-PY-02', langs: ['py'], re: /^\s*@(?:functools\.)?(?:cache\b|lru_cache\(\s*maxsize\s*=\s*None)/, check: (_m, a, i) => !/def\s+\w+\s*\(\s*self\b/.test(a.code.slice(i + 1, i + 4).join(' ')), note: 'unbounded cache: set maxsize unless the key space is small and fixed', ref: MG },
+  { id: 'MG-CACHE-01', langs: ['py', 'js'], need: { codeFile: true }, re: /(?:^|[\s.#])(\w*(?:cache|memo)\w*)\s*(?::[^=]+)?=\s*(?:new Map(?:<[^()]*>)?\(\s*\)|\{\s*\}|dict\(\s*\))\s*;?\s*$/i, check: unboundedCache, note: 'cache with no maximum size: cap the entries and evict the oldest (an expiry alone is not a bound)', ref: MG },
 
   // Round trips, clients and queries
   { id: 'PT-01', langs: ['py', 'js', 'kt'], need: { loop: true, codeFile: true }, re: /\b(?:requests|httpx|axios)\.(?:get|post|put|patch|delete)\(|(?:^|[^\w.])fetch\(/, check: (_m, a, i) => !/\b(page|cursor|offset|next|retry|attempt)\w*\b/i.test(a.code.slice(Math.max(0, i - 6), i + 1).join(' ')), note: 'network call per item: batch endpoint, or bounded concurrency', ref: PT },
@@ -107,6 +170,9 @@ export const SIGNALS = [
   { id: 'PT-02', langs: ['js'], need: { fn: true }, re: /\bnew\s+(?:PrismaClient|Pool|Redis|OpenAI|Anthropic|S3Client|MongoClient|Client)\(/, note: 'client created per call: create it once at module level and reuse it', ref: PT },
   { id: 'IQ-01', langs: ['py', 'js', 'kt', 'rs'], need: { loop: true }, re: /\b(?:cursor|cur|conn|connection|db|session|tx)\.(?:execute|executemany|query|fetchone|fetchall|fetchrow|fetchval|scalars?)\(|\.objects\.(?:get|filter)\(|\bawait\s+[\w.]+\.(?:findUnique|findFirst|findMany)\(|\.from\(\s*["'`]/, note: 'query per item (N+1): one query with IN, a join, or eager loading', ref: IQ },
   { id: 'PT-03', langs: ['py', 'js', 'kt', 'rs'], need: { loop: true }, src: 'text', re: /\b(?:execute|query|run|exec)\w*\(\s*(?:f|r)?["'`]\s*INSERT\s+INTO\b|\.objects\.create\(|\.save\(\)|\.(?:insert|create)\(\s*\{\s*data\b/i, note: 'one write per row: multi-row insert or bulk API', ref: PT },
+
+  // Dates: `${date}T${time}:00` with neither Z nor an offset. A literal hour (T12:00:00) is the usual date-only idiom.
+  { id: 'DM-TIME-01', langs: ['js'], need: { codeFile: true }, src: 'text', re: /`[^`]*\$\{[^}]+\}T\$\{[^}]+\}(?::(?:\$\{[^}]+\}|\d\d))*`/, note: 'date and time joined without a zone: the reader picks its own, so convert with the place\'s zone', ref: DM },
 
   // Errors
   { id: 'EH-01', langs: ['py'], re: /^\s*except(?:\s+(?:Exception|BaseException))?\s*(?:as\s+\w+)?\s*:/, check: (_m, a, i) => /:\s*(?:pass|return None|continue)\s*$/.test(a.code[i]) || /^\s*(?:pass|return None|continue)\s*$/.test(a.code[i + 1] || ''), note: 'broad except that discards the error: catch the expected type, then handle or re-raise', ref: EH },

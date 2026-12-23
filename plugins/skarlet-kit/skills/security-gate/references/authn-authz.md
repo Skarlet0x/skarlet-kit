@@ -45,6 +45,11 @@ Bind input through an allowlist DTO per operation; never `update(row, req.body)`
 ### Function-level and workflow authorization
 Admin/internal endpoints need their own check, not obscurity of the URL. Multi-step flows (checkout, approval, onboarding) enforce state on the server: step 3 verifies step 2 completed; client-supplied `status`/`step` is ignored. Price, quantity limits, discounts recomputed server-side.
 
+**Status changes between two parties** (booking, invitation, application, offer, approval): write the table of actor × who started it × current status × next status, allow only the listed rows, and run that table as the test. "The organiser owns the event" does not entitle them to answer for the person they invited.
+- Consent belongs to the other party: only the invited side can accept, and nobody reopens what the other side declined or cancelled.
+- Check what the new status unlocks. If "accepted" opens contact details or files, a wrongly allowed transition is a data leak, not a workflow bug.
+- A hidden state (`draft`, `deleted`, `archived`, on hold) is hidden in the policy, view and API; a page that filters it leaves the row public. Test it with a direct request, and test that the owner cannot switch it back or move a date that starts a deletion deadline.
+
 ## 2. Authentication: choose the mechanism
 
 | Option | Best for | Cost / risk | Upgrade trigger |
@@ -114,6 +119,8 @@ Authorization code + PKCE for all clients; validate `state` (CSRF) and `nonce`; 
 | `USING (true)`, `TO anon`, `GRANT … TO public` | grep migrations and catalog (`pg_policies`, `information_schema.role_table_grants`) | accidental public access -> scope to caller; justify in writing if intended |
 | Table with user data and `relrowsecurity=false` | catalog query on exposed schemas | RLS off -> enable + policies + negative tests |
 | `SECURITY DEFINER` with null/public ACL | `select proname from pg_proc where prosecdef and (proacl is null or proacl::text like '%=X/%')` | default PUBLIC execute -> `revoke execute … from public`, grant to specific roles, pin `search_path` |
+| Status handler that checks who owns the record, not who may make this change | list actor × origin × current × next status; call the API for each | one side accepts for the other -> transition table on the server, tested row by row |
+| Row hidden by the page but returned by the API | request it directly with the public key, once per status | filter only in the UI -> put the status in the policy and the view |
 | UPDATE policy with only `USING` | read policy defs | caller can reassign rows -> add `WITH CHECK` |
 | service-role/admin key referenced in client code | grep key name across repo and built bundle (`dist/`) | key in client -> move to server, rotate |
 | role/tenant read from `user_metadata`, body, header | grep authz code for those sources | attacker-controlled fact -> read from server-side table or app-metadata set by trusted code |

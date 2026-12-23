@@ -1,10 +1,11 @@
+import os from 'node:os';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ROUTES, matchSkills, reminder } from '../skill-router.mjs';
+import { ROUTES, matchSkills, reminder, matchReply, lastQuestion } from '../skill-router.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillsDir = path.resolve(here, '../../skills');
@@ -27,6 +28,46 @@ test('every skill description is a plain YAML scalar or quoted', () => {
     const value = line.slice('description:'.length).trim();
     const quoted = /^'(?:[^']|'')*'$/.test(value) || /^"(?:[^"\\]|\\.)*"$/.test(value);
     assert.ok(quoted || !/: |\s#|^[-?:,[\]{}#&*!|>'"%@`]/.test(value), `${dir}: quote the description`);
+  }
+});
+
+// Reason: the skill listing has a shared budget, and descriptions over it are cut or dropped, triggers included.
+test('skill descriptions stay short enough to be listed whole', () => {
+  let total = 0;
+  for (const dir of Object.keys(ROUTES)) {
+    const line = /^description:\s*(.*)$/m.exec(fs.readFileSync(path.join(skillsDir, dir, 'SKILL.md'), 'utf8'))[1].trim();
+    assert.ok(line.length <= 255, `${dir}: ${line.length} characters`);
+    total += line.length;
+  }
+  assert.ok(total <= 7500, `total ${total}`);
+});
+
+test('text the user did not type names no skill', () => {
+  for (const p of [
+    '[Request interrupted by user for tool use]',
+    '<task-notification><summary>security audit of the deploy pipeline finished</summary></task-notification>',
+    '<agent-message from="a1">the database migration and the auth tests failed</agent-message>',
+    '[SYSTEM NOTIFICATION - NOT USER INPUT]\nthe CI deploy failed',
+  ]) assert.deepEqual(matchSkills(p), [], p);
+});
+
+test('pasted text and code blocks are ignored, the words around them count', () => {
+  const paste = '<pasted_content id="9af5">\nsecurity, CI pipeline, database schema, deploy\n</pasted_content id="9af5">';
+  assert.deepEqual(matchSkills(`${paste}\n\nwhat do you think of this?`), []);
+  assert.deepEqual(matchSkills(`${paste}\n\nmake the page load faster`), ['performance']);
+  assert.deepEqual(matchSkills('explain this:\n```\nCREATE INDEX on sql schema\n```'), []);
+});
+
+test('the skill with more matching words is named first', () => {
+  assert.equal(matchSkills('on this branch, add an index and check the query plan for the postgres migration')[0], 'database-design');
+});
+
+test('everyday mentions of agents and prompts do not route to llmops-eval', () => {
+  for (const p of ['send agents to research this', 'how do I make sure I do not have to prompt', 'put this in my claude.md file']) {
+    assert.ok(!matchSkills(p).includes('llmops-eval'), p);
+  }
+  for (const p of ['rewrite the system prompt for the support bot', 'design an agent loop with approval', 'is our RAG retrieval good enough']) {
+    assert.ok(matchSkills(p).includes('llmops-eval'), p);
   }
 });
 
@@ -164,7 +205,7 @@ test('stays quiet on short or unrelated prompts', () => {
 
 test('caps the number of named skills', () => {
   const many = matchSkills('security review of the CI pipeline, tests, schema migration, deploy and performance bug');
-  assert.ok(many.length <= 4);
+  assert.equal(many.length, 2);
 });
 
 test('hook prints UserPromptSubmit context and never fails', () => {
@@ -174,4 +215,60 @@ test('hook prints UserPromptSubmit context and never fails', () => {
   assert.match(json.hookSpecificOutput.additionalContext, /skarlet-kit:ci-cd/);
   assert.equal(execFileSync('node', [script], { input: 'not json' }).toString(), '');
   assert.equal(execFileSync('node', [script], { input: JSON.stringify({ prompt: 'ok' }) }).toString(), '');
+});
+
+const said = (...content) => JSON.stringify({ type: 'assistant', message: { content } });
+const text = (t) => ({ type: 'text', text: t });
+
+test('a short reply is routed by the question it answers', () => {
+  const ask = (q) => () => [said({ type: 'tool_use', input: { ask: q } }), said(text('Nothing is pushed.'))];
+  assert.deepEqual(matchReply('Yes, trace it', ask('Look into the slow drawing import next?')), ['performance']);
+  assert.deepEqual(matchReply('go', () => [said(text('All done.\n\nShould I build the wake-word trainer next, or pause?'))]), ['ml-systems']);
+});
+
+test('the question is ignored for a no, a longer prompt, a prompt with its own topic, and text not typed', () => {
+  const ask = () => [said({ type: 'tool_use', input: { ask: 'Push this and rebuild?' } })];
+  for (const p of ['Not yet', 'no', 'NOT YET, CONTINUE BUILDING', 'what I would rather have is a list of everything that is left', '[Request interrupted by user]']) assert.deepEqual(matchReply(p, ask), [], p);
+  assert.deepEqual(matchReply('fix the crash', ask), ['debugging']);
+});
+
+test('only the turn just answered counts, and unreadable rows are skipped', () => {
+  const user = JSON.stringify({ type: 'user', message: { content: 'hi' } });
+  assert.equal(lastQuestion([said({ type: 'tool_use', input: { ask: 'Deploy?' } }), user, said(text('ok')), user]), '');
+  assert.equal(lastQuestion([said({ type: 'tool_use', input: { ask: 'Deploy?' } }), '{broken', user]), 'Deploy?');
+  assert.deepEqual(matchReply('yes', () => []), []);
+});
+
+test('prompts missed in real sessions are routed', () => {
+  for (const [p, skill] of [
+    ['Trace the slowdown', 'performance'],
+    ['but, async style of programming?', 'concurrency'],
+    ['Fix the gate false pass', 'debugging'],
+    ['also, code 7288 and 7288++ both get accepted', 'security-gate'],
+    ['the app should start in tray always, I dont want it on taskbar', 'desktop-app'],
+    ['the minimisation animation should be smoother', 'design-preferences'],
+    ['I want LoRA', 'ml-systems'],
+  ]) assert.ok(matchReply(p, () => []).includes(skill), p);
+  assert.deepEqual(matchSkills('start the app so I can try push-to-talk'), []);
+});
+
+test('router script reads the question from the transcript', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'router-')), 't.jsonl');
+  fs.writeFileSync(file, `${said({ type: 'tool_use', input: { ask: 'Put both speed fixes in?' } })}\n`);
+  const script = fileURLToPath(new URL('../skill-router.mjs', import.meta.url));
+  const go = (event) => execFileSync(process.execPath, [script], { input: JSON.stringify(event), encoding: 'utf8' });
+  assert.match(go({ prompt: 'Yes, fix both', transcript_path: file }), /skarlet-kit:performance/);
+  assert.equal(go({ prompt: 'Yes, fix both', transcript_path: `${file}.missing` }), '');
+});
+
+test('routes production, rollout, merge-loop, hashing and memory requests', () => {
+  for (const [prompt, skill] of [
+    ['do we need a load balancer for this?', 'architecture-review'],
+    ['where should I host this app', 'architecture-review'],
+    ['make it live', 'architecture-review'],
+    ['which rollout should we use, canary or blue-green?', 'ci-cd'],
+    ['only merge when all green checks are there', 'ci-cd'],
+    ['should phone numbers be hashed or plain text?', 'security-gate'],
+    ['this uses too much memory, what structure fits?', 'performance'],
+  ]) assert.ok(matchSkills(prompt).includes(skill), `${prompt} -> ${matchSkills(prompt)}`);
 });

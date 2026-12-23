@@ -1,6 +1,6 @@
 ---
 name: i18n
-description: Internationalization, localization and text handling — translation keys, plurals, dates and numbers, locale routing, multilingual UI, plus Unicode normalisation, case folding, collation, grapheme and token limits, language detection, relative-date parsing, PII masking and machine translation. Use when designing, choosing, brainstorming or reviewing translations, a language switcher, locale formatting, user-text storage, comparison, search keys or truncation, or when the user mentions i18n, l10n, locale, NFC, Unicode or lang detection.
+description: 'Internationalization and text handling. Use for translations, plurals, locale dates and numbers, locale routing, language switchers, Unicode normalization, comparing or truncating user text, or language detection.'
 ---
 
 # Internationalization

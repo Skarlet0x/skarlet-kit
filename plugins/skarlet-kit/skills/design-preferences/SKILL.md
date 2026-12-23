@@ -1,6 +1,6 @@
 ---
 name: design-preferences
-description: The house design blueprint — palette, typography, geometry, and motion that every app follows. Use when creating or restyling any UI, setting up a new project's theme, choosing colors or fonts, building components, designing charts, dashboards or data tables, or when the user asks for something to look right, on-brand, or consistent with their other work.
+description: 'The house design blueprint: palette, typography, geometry and motion for every app. Use when creating or restyling UI, choosing colors or fonts, or designing components, charts, dashboards or tables.'
 ---
 
 # Design Blueprint
