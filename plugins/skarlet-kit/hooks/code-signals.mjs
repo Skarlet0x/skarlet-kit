@@ -89,6 +89,26 @@ function isListPy(a, name, i) {
   return false;
 }
 
+// `if x not in obj.items: obj.items.append(x)`: the append proves that the field is a list.
+const addsTo = (method) => (m, a, i) => a.code.slice(i, i + 3).join('\n').includes(`${m[1]}.${method}(`);
+
+// An error caught per item, recorded, and never told apart from a failure that hits every item (a dead database).
+function hidesOutage(_m, a, i) {
+  const indent = a.code[i].search(/\S/);
+  const block = (from, step) => {
+    const lines = [];
+    for (let j = from; j >= 0 && j < a.code.length && lines.length < 40; j += step) {
+      if (a.code[j].trim() && a.code[j].search(/\S/) <= indent) break;
+      lines.push(a.code[j]);
+    }
+    return lines.join('\n');
+  };
+  const handler = `${a.code[i]}\n${block(i + 1, 1)}`;
+  return /\bawait\b|\.(?:execute|commit|save|insert|post|put|send)\(/.test(block(i - 1, -1))
+    && /\.(?:push|append|add)\(|\b(?:fail|error|skip)\w*\s*(?:\+=|\+\+)|(?<![.\w])(?:fail|skip|reject)\w*\(/.test(handler)
+    && !/\b(?:throw|raise|break|return|instanceof|isinstance)\b|\.(?:code|status|statusCode|name|errno)\b/.test(handler);
+}
+
 // Python `x in name` / `x not in name` that is a membership test, not a for-loop target.
 function pyMembership(_m, a, i) {
   const line = a.code[i];
@@ -104,6 +124,7 @@ export const SIGNALS = [
   // Python: accidental quadratic work
   { id: 'CT-PY-01', langs: ['py'], need: { loop: true }, re: /\bin\s+[A-Za-z_]/, check: pyMembership, note: 'membership test on a list inside a loop: build a set once', ref: CT },
   { id: 'CT-PY-01', langs: ['py'], need: { loop: true }, re: /\b([A-Za-z_]\w*)\.(index|count|remove)\(/, check: (m, a, i) => isListPy(a, m[1], i), note: 'list search inside a loop: build a set or dict once', ref: CT },
+  { id: 'CT-PY-01', langs: ['py'], need: { loop: true }, re: /\bif\s+[\w.]+\s+not\s+in\s+([A-Za-z_]\w*(?:\.\w+|\[[^\]]+\])+)\s*:/, check: addsTo('append'), note: 'duplicates checked against a growing list: keep a set beside it, or dict.fromkeys', ref: CT },
   { id: 'CT-PY-02', langs: ['py'], re: /\.pop\(0\)|(?<!sys\.path)\.insert\(0,|\bdel\s+\w+\[0\]/, note: 'removing from or inserting at the front of a list: use collections.deque', ref: CT },
   { id: 'CT-PY-03', langs: ['py'], need: { loop: true }, re: /\bbisect\.insort\w*\(|\binsort\w*\(/, note: 'sorted insert per item: batch then sort, or use a heap', ref: CT },
   { id: 'CT-PY-04', langs: ['py'], need: { loop: true }, re: /\b(\w+)\s*=\s*\1\s*\+\s*[[(]|\bsum\(\s*[\w.]+\s*,\s*\[\]\s*\)|\bpd\.concat\(\s*\[\s*\w+\s*,/, note: 'accumulator copied on every step: append, then combine once', ref: CT },
@@ -115,6 +136,7 @@ export const SIGNALS = [
 
   // JavaScript / TypeScript
   { id: 'CT-JS-01', langs: ['js'], need: { loop: true }, re: /\b([\w$]+)\.(includes|indexOf|lastIndexOf)\(/, check: (m, a, i) => (a.code[i][m.index - 1] !== '.' && definedAs(a, m[1], LIST_JS)) || new RegExp(`\\b${esc(m[1])}\\s*:\\s*[\\w<>]+\\[\\]`).test(a.full), note: 'array search inside a loop: build a Set or Map once', ref: CT },
+  { id: 'CT-JS-01', langs: ['js'], need: { loop: true }, re: /!\s*([A-Za-z_$][\w$]*(?:\.[\w$]+|\[[^\]]+\])+)\.includes\(/, check: addsTo('push'), note: 'duplicates checked against a growing array: keep a Set beside it', ref: CT },
   { id: 'CT-JS-02', langs: ['js'], re: /\.\.\.(?:acc|accumulator)\b|\breduce(?:Right)?\(\s*\(\s*(\w+)[^)]*\)\s*=>.*\.\.\.\1\b/, note: 'spreading the reduce accumulator copies it every step: mutate a local accumulator', ref: CT },
   { id: 'CT-JS-07', langs: ['js'], need: { stmtLoop: true, codeFile: true }, re: /\bawait\s/, check: perItemAwait, note: 'await on each item inside a loop runs the calls one after another: bounded concurrency if they are independent', ref: CT },
   { id: 'CT-JS-09', langs: ['js'], need: { loop: true, codeFile: true }, re: /\bnew\s+RegExp\(/, note: 'regular expression built per iteration: build it once outside the loop', ref: CT },
@@ -178,6 +200,9 @@ export const SIGNALS = [
 
   // Errors
   { id: 'EH-01', langs: ['py'], re: /^\s*except(?:\s+(?:Exception|BaseException))?\s*(?:as\s+\w+)?\s*:/, check: (_m, a, i) => /:\s*(?:pass|return None|continue)\s*$/.test(a.code[i]) || /^\s*(?:pass|return None|continue)\s*$/.test(a.code[i + 1] || ''), note: 'broad except that discards the error: catch the expected type, then handle or re-raise', ref: EH },
+
+  { id: 'EH-02', langs: ['js'], need: { stmtLoop: true, codeFile: true }, re: /\bcatch\s*(?:\([^)]*\))?\s*\{/, check: hidesOutage, note: 'a dead service is recorded like one bad item: skip only errors the item caused, let the rest stop the run', ref: EH },
+  { id: 'EH-02', langs: ['py'], need: { stmtLoop: true, codeFile: true }, re: /^\s*except(?:\s+(?:Exception|BaseException))?\s*(?:as\s+\w+)?\s*:/, check: hidesOutage, note: 'a dead service is recorded like one bad item: skip only errors the item caused, let the rest stop the run', ref: EH },
 
   // Tests
   { id: 'TS-01', langs: ['py', 'js', 'kt', 'rs'], need: { testFile: true }, re: /\.toBeTruthy\(\)|\bassert\s+len\([^)]*\)\s*>\s*0\s*$|\bassertTrue\([^)]*==|expect\([^)]*\.length\)\.toBeGreaterThan\(0\)/, note: 'assertion that cannot catch a wrong value: assert the exact expected value', ref: TS },

@@ -4,6 +4,7 @@
 // Reason: never block or fail a prompt; any error ends silently with exit 0.
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { isMain } from './lib/state.mjs';
 
 const PLUGIN = 'skarlet-kit';
@@ -16,7 +17,7 @@ export const ROUTES = {
   'ci-cd': /\b(ci|cd|ci\/cd|pipeline\w*|github actions?|workflows?|ruleset\w*|branch protection|required checks?|status checks?|merge protections?|branch protections?|actionlint|deploy pipeline|staging|roll-?outs?|canary|blue-?green|merge gate|green (gates?|checks?)|(review|fix)[ -](and[ -])?(fix|push|merge) loop|docker\w*|podman|containeri[sz]\w*|dev ?containers?|container images?)\b/i,
   'concurrency': /\b(concurren\w*|(read|write|append|exec|spawn|readdir|stat|exists|mkdir|copy|unlink|rename)\w*sync|block(s|ing|ed)? the (event )?loop|stall\w* under load|rate[- ]?limit\w*|too many requests|(http|status|error|returns?|returning|got|gets?)\s+(code\s+)?429|429\s+(errors?|responses?|status)|fan-?out|requests? at once|paralleli[sz]\w*|parallelism|multi-?thread\w*|threading|thread[- ]?(pool|safe\w*|local)|(main|ui|background|worker) threads?|worker_threads|web workers?|race conditions?|data races?|racy|deadlock\w*|livelock\w*|mutex\w*|semaphores?|spinlock\w*|atomics|memory[_ ]order\w*|async\/await|async (fn|def|functions?)|(async|asynchronous|non-?blocking|overlapped)\s+((file|disk|network|socket)\s+)?(i\/o|io|reads?|writes?|sockets?)|(reads?|writes?|i\/o) async|io_uring|epoll|kqueue|iocp|asyncio|event loop|unawaited|floating promises?|unhandled (promise )?rejections?|promise\.(all|allsettled|race|any)|gil|free-?threaded|multiprocessing|process ?pool\w*|coroutines?|goroutines?|dispatchers\.(io|default|main)|tokio|rayon|par_iter|openmp|brokenprocesspool|freeze_support|spawn_blocking|structured concurrency|cancell?ation (token|safe\w*)|abortcontroller|abortsignal|backpressure|bounded queues?|lost updates?|async(hronous)?)\b/i,
   'data-quality': /\b(etl|elt|data pipeline\w*|warehouse|dbt|notebook\w*|data quality|reconcil\w*|numbers? (don'?t|do not) match|row counts?|re-?run\w* (it |this |the \w+ )?from (git|scratch|a clean checkout)|reproducib\w* (numbers?|results?|analys[ie]s|reports?|benchmarks?)|(numbers?|results?|analys[ie]s|reports?|benchmarks?) (are |is |stay )?reproducib\w*|(re-?run|reproduce) the (analysis|numbers|report|results|benchmarks?)|published (numbers|results|figures|benchmarks?))\b/i,
-  'database-design': /\b(n\+1|orm|query logs?|(hundreds|thousands|dozens|too many|\d+) (of )?queries|select_related|prefetch_related|selectinload|joinedload|eager[- ]?load\w*|lazy[- ]?load\w*|schema|migration\w*|index(es|ing)?|postgres\w*|supabase|sql|query plan|foreign key|table design)\b/i,
+  'database-design': /\b(n\+1|orm|query logs?|(hundreds|thousands|dozens|too many|\d+) (of )?queries|select_related|prefetch_related|selectinload|joinedload|eager[- ]?load\w*|lazy[- ]?load\w*|schema|migration\w*|index(es|ing)?|postgres\w*|supabase|sql|query plan|foreign key|table design|data model\w*|ledger|payments?|refund\w*|invoic\w*|(prepaid|account|user|credit|wallet) balances?|double[- ]book\w*)\b/i,
   'debugging': /\b(bug|broken|fails?|failing|failed|error|crash\w*|flaky|intermittent\w*|regression|still broken|doesn'?t work|not working|root cause|hangs?|hung|freez(e|es|ing)|frozen|stuck|never (finish(es)?|returns?|ends?)|false pass(es)?|what('s| is| went) wrong|can(no|')t (scroll|click|type|open))\b/i,
   'dependency-management': /\b(dependenc\w*|dependabot|renovate|npm (install|update|audit)|pip install|package\.json|lockfile|upgrade|bump|outdated|cargo add)\b/i,
   'design-preferences': /\b(palette|typography|colou?rs?|styling|restyle|theme|look and feel|ui design|visual design|animat\w*|fad(e|es|ing) (in|out)|shadows?)\b/i,
@@ -58,17 +59,20 @@ function typedText(prompt) {
     .replace(/```[\s\S]*?(?:```|$)/g, ' ');
 }
 
-// Every route the prompt hits, best first: most distinct words matched, then earliest mention.
-export function rankSkills(prompt) {
-  if (typeof prompt !== 'string') return [];
-  const text = typedText(prompt);
-  if (text.trim().length < 8) return [];
+// Every route the text hits, best first: most distinct words matched, then earliest mention.
+function rank(text) {
   const hits = [];
   for (const [skill, re] of Object.entries(ROUTES)) {
     const found = [...text.matchAll(new RegExp(re.source, 'gi'))];
     if (found.length) hits.push({ skill, words: new Set(found.map((m) => m[0].toLowerCase())).size, index: found[0].index });
   }
-  return hits.sort((a, b) => b.words - a.words || a.index - b.index).map((h) => h.skill);
+  return hits.sort((a, b) => b.words - a.words || a.index - b.index);
+}
+
+export function rankSkills(prompt) {
+  if (typeof prompt !== 'string') return [];
+  const text = typedText(prompt);
+  return text.trim().length < 8 ? [] : rank(text).map((h) => h.skill);
 }
 
 export function matchSkills(prompt) {
@@ -122,10 +126,44 @@ export function matchReply(prompt, readLines) {
   return matchSkills(lastQuestion(readLines()));
 }
 
+// Reason: "build what docs/PRODUCT.md describes" names no topic; the document does.
+const DOCUMENT = /(?:^|[\s"'`(@])((?:[\w.-]+[\\/])*[\w.-]+\.(?:md|mdx|txt|rst|adoc))(?![\w])/gi;
+const NOT_A_SPEC = /^(?:readme|changelog|claude|agents|license|contributing)\b/i;
+const DOCUMENT_BYTES = 64 * 1024;
+
+export function matchDocument(prompt, cwd) {
+  if (typeof prompt !== 'string' || !cwd) return [];
+  const names = [...typedText(prompt).matchAll(DOCUMENT)].map((m) => m[1]).filter((n) => !NOT_A_SPEC.test(path.basename(n)));
+  for (const name of names.slice(0, 3)) {
+    try {
+      // Boundary: only files inside the project, links resolved.
+      const root = fs.realpathSync(cwd);
+      const file = fs.realpathSync(path.resolve(root, name));
+      if (!file.startsWith(root + path.sep)) continue;
+      // Reason: one matching word in a long document is chance ("error" does not make it a debugging task).
+      const skills = rank(head(file)).filter((h) => h.words > 1).map((h) => h.skill);
+      if (skills.length) return skills.slice(0, MAX_SKILLS);
+    } catch {
+      continue;
+    }
+  }
+  return [];
+}
+
+function head(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(DOCUMENT_BYTES);
+    return buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 export function reminder(skills) {
   if (skills.length === 0) return '';
   const names = skills.map((s) => `${PLUGIN}:${s}`).join(', ');
-  return `skarlet-kit standards that may fit this request: ${names}. Before you write code, load the one that fits with the Skill tool; skip it only if it is unrelated to the task.`;
+  return `skarlet-kit standards that may fit this request: ${names}. Before you write code, load each one that fits with the Skill tool; skip one only if it is unrelated to the task.`;
 }
 
 function main() {
@@ -141,7 +179,8 @@ function main() {
   } catch {
     return;
   }
-  const text = reminder(matchReply(event.prompt ?? '', () => (event.transcript_path ? tail(event.transcript_path) : [])));
+  const skills = matchReply(event.prompt ?? '', () => (event.transcript_path ? tail(event.transcript_path) : []));
+  const text = reminder(skills.length ? skills : matchDocument(event.prompt, event.cwd));
   if (!text) return;
   process.stdout.write(
     JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }),

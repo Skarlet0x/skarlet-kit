@@ -32,6 +32,7 @@ Layout is a cheap decision that gets expensive to change. Three rules hold acros
 ## Gates
 
 - **Dependencies point inward.** Business logic never imports the framework, ORM or HTTP layer, because it must stay readable and testable without them. Enforce with an import-boundary check from `architecture-review` → `references/fitness-functions.md`, not by inspection.
+- **Code that may only run in one place says so in its path** (`server/`, `worker/`, `hot/`), backed by an import or syntax rule, because neither a reader nor a linter can see it at the import site. Only where crossing the line has a cost; see fitness-functions, "Boundaries a path can show".
 - **No `utils`, `helpers`, `common`, `misc` or `shared` directories.** Each becomes a junk drawer; name by what it is (`formatting/`, `auth/`) or leave the code beside its only caller.
 - **Features import each other only through their public `index`.** Reaching into another feature's internals is the coupling the layout exists to prevent.
 - **All documentation Markdown lives under `docs/`**, except the six clauses in `references/docs-matrix.md` (README, agent instructions, plugin components, issue templates, per-package changelogs, product-input Markdown). Enforce with the doc-location CI check there, because the rule is mechanical.

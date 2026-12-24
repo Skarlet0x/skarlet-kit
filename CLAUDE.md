@@ -8,6 +8,7 @@ Claude Code plugin with the owner's engineering standards: skills, review agents
 - Trigger evals (cost credits, run by hand): `claude plugin eval plugins/skarlet-kit --runs 1 --ablation none --no-publish`
 - Outcome benchmark (uses plan credits; `--selfcheck` is free): `node bench/run.mjs --model haiku --arm none --arm new=plugins/skarlet-kit --runs 5`; give it a copy of the plugin if you keep editing. Reviewer comparison: `node bench/review.mjs --model opus --model sonnet --runs 3`
 - Merge-gate review on finished benchmark runs (uses plan credits): `node bench/gate.mjs --results bench/results/<file>.jsonl --limit 6`
+- Whole-app benchmark (uses plan credits; `--selfcheck` is free): `node bench/apps/run.mjs --app studio --mode repair --mode build --arm none --arm kit=<copy of the plugin> --runs 2`, then `node bench/apps/judge.mjs --results <file>` for a blind count of bugs and design problems. `halden` is the holdout: read its counts only, never its findings or code, and never tune the kit to it
 - Contrast script self-test: `node plugins/skarlet-kit/skills/a11y-contrast/scripts/contrast.mjs --selftest`
 
 ## Rules

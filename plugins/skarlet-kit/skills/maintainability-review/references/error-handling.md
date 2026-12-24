@@ -57,6 +57,7 @@ Rules with a bold ID are the ones the kit's `code-guide` hook cites when it sees
 ## Errors in agent-written code
 Agents optimise for a run that completes, so failure-hiding is the characteristic error smell (Osmani ch3 "demo-quality trap"; Contieri section 8 framing *(derived)*):
 - **EH-01** Catch-all around a block that "made the error go away": `except Exception: pass/return None/continue`, empty `catch {}`, `.catch(() => {})`, `let _ =`, `runCatching { }.getOrNull()`.
+- **EH-02** One bad item and a dead service treated alike in a loop: every error goes on the list of failed rows, so a run with the database down finishes "successfully" with nothing saved. Check the item before the call and skip only what the item itself caused; an error from the shared service (store, API, disk) stops the run, or stops it after a few in a row, and the caller sees a failure.
 - Fallback values that mask bugs: `?? 0`, `or []`, `.unwrap_or_default()`, `getOrElse { emptyList() }` on data that must exist; a default `else`/`_ =>` branch doing something plausible for unseen cases (Contieri 13.4).
 - Success reported after a failure: error logged, then a success toast or `200` (`red-flags.md` C "Success reported without work").
 - Retry loops copied from examples: fixed count, no backoff or jitter, retrying non-transient errors, re-raising only the last error (Anaya ch5 teaching example).

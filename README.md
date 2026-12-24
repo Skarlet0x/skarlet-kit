@@ -69,8 +69,8 @@ Each one is a thin wrapper over the skill of the same subject — same checklist
 
 | Agent | Wraps | Dispatch when |
 |---|---|---|
-| `security-auditor` | `security-gate` | "audit this branch", pre-release sweep |
-| `code-reviewer` | `maintainability-review` | "review this PR", a second pass on work just written |
+| `security-auditor` | `security-gate` | "audit this branch", pre-release sweep, a large change to sign-in, permissions, payments, personal data or uploads |
+| `code-reviewer` | `maintainability-review`, plus `security-gate` for sensitive or public code | "review this PR", the review before a push |
 | `architecture-reviewer` | `architecture-review` | a design doc or RFC, auditing a codebase's shape |
 
 All three are read-only by instruction (their tool set includes Bash, so this is not enforced) and report scope alongside findings — a clean report that doesn't say what it covered is worthless. They use `model: inherit`; pin one in the agent file if you want a specific model for review.
