@@ -58,7 +58,7 @@ Report findings with an exploit path (input, then consequence); a finding withou
 
 ### 3. Unauthenticated endpoints and abuse
 - An unauthenticated email sender takes no URL or domain from the request, since it becomes a DKIM-signed phishing relay; hardcode or allowlist.
-- Unauthenticated endpoints that do privileged or paid work are rate limited, to avoid resource exhaustion and cost amplification. Per-IP is the first layer defeated: limit on identity and per expensive operation, see `references/abuse-defense.md`.
+- Unauthenticated endpoints that do privileged or paid work are rate limited, to avoid resource exhaustion and cost amplification. Per-IP is the first layer defeated: limit on identity and per expensive operation, see `references/abuse-defense.md`. Prefer the limiter of the proxy, platform or framework. One written into the app stays small: one kind of counter, counted before the slow work so parallel calls cannot slip past. Counts per account are stored with the account, where no flood of other keys can push them out; counts per address sit in a table with a maximum size where a full table never refuses everybody. Behind a proxy the connection's address is the proxy's, which puts every visitor in one counter: read the client's address from the proxy header, and only when the number of trusted proxies is configured. Count an IPv6 visitor by the first 64 bits, because one machine can use every address behind them. Leave distributed attacks to the edge.
 - Money, quota, credit, coupon and single-use-token operations are one atomic conditional write (`update … where balance >= n`, check affected rows) or a unique constraint, not read-then-write, because parallel requests defeat check-then-act. Test with parallel requests.
 - Enumerate production routes and remove debug, admin and test routes and config-leaking health endpoints. CORS is not `*` on authenticated or side-effecting endpoints.
 
@@ -73,6 +73,7 @@ Report findings with an exploit path (input, then consequence); a finding withou
 - Pin the JWT algorithm; letting the token choose is forgery.
 - Offer TOTP or WebAuthn for money, personal data or admin rights; omitting it is a decision to record.
 - Password rules: length and breach check, not composition.
+- Throttle login so that failures from a stranger never lock the owner out: count per account and source address together, with a wider limit per address, and slow down or challenge instead of refusing the account.
 - Uniform responses and timing for unknown user and wrong password, in login and reset, to avoid an enumeration oracle.
 
 ### 6. Dependencies

@@ -78,6 +78,18 @@ test('documentation edits, background runs and interrupted runs are not recorded
   assert.ok(untested(sid));
 });
 
+test('a throwaway script outside any repository needs no test, a file in another repository does', () => {
+  const [work, other] = [repo('feat/x'), repo('feat/y')];
+  const scratch = fs.mkdtempSync(path.join(DATA, 'scratch-'));
+  const write = (file, cwd) => handle({ session_id: sid, tool_name: 'Write', tool_input: { file_path: file }, cwd });
+  write(path.join(scratch, 'probe.mjs'), work);
+  assert.equal(untested(sid), null);
+  write(path.join(other, 'lib', 'a.py'), work);
+  assert.deepEqual(untested(sid).files.map((f) => path.basename(f)), ['a.py']);
+  write(path.join(scratch, 'app.mjs'), scratch);
+  assert.equal(untested(sid).files.length, 2, 'a project without git still gets the check');
+});
+
 test('stop check blocks once per edit, then lets the agent stop', () => {
   assert.equal(gate.decide({ session_id: sid, hook_event_name: 'Stop' }), null);
   edit('/r/src/app.py');

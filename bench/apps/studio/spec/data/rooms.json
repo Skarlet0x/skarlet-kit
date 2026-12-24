@@ -1,0 +1,5 @@
+[
+  { "id": 1, "name": "Kreuzberg A", "timeZone": "Europe/Berlin", "hourlyPriceCents": 1800 },
+  { "id": 2, "name": "Brooklyn Loft", "timeZone": "America/New_York", "hourlyPriceCents": 3250 },
+  { "id": 3, "name": "Kreuzberg B", "timeZone": "Europe/Berlin", "hourlyPriceCents": 990 }
+]
