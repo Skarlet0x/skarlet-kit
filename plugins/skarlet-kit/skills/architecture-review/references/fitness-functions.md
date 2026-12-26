@@ -30,6 +30,7 @@ Where a rule is already violated, record the current count and fail only on incr
 | No FK crossing namespaces except allowlisted identity table | constraint catalog query | fail (shared store) |
 | App does not reference another app's namespace | grep outside allowlist | fail |
 | DECISIONS structure: required fields; status in closed set; supersede links both ways | script | fail |
+| Doc pointers (paths and links in docs) resolve | script | fail |
 | Mermaid edges labelled | regex over `-->` lines | fail if false positives acceptable |
 | Performance budget (p95 latency, bundle weight, startup time) | measured in CI or synthetic probe | fail/trend |
 | Dependency gate: framework-level dependency added => DECISIONS entry present | manifest diff + doc grep | flag |

@@ -21,6 +21,7 @@ const HS = 'testing/references/hermetic-stack.md';
 const JT = 'testing/references/journeys.md';
 const playwright = (_m, a) => a.text.some((l) => l.includes('@playwright/test'));
 const EH = 'maintainability-review/references/error-handling.md';
+const ST = 'security-gate/references/code-traps.md';
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const definedAs = (a, name, shape) => new RegExp(`(?:^|[^\\w.])${esc(name)}\\s*(?::[^=\\n]*)?=\\s*${shape}`, 'm').test(a.full);
@@ -43,6 +44,14 @@ function unboundedCache(m, a, i) {
     if (next.search(/\S/) === indent && /^\s*return\s*(?:\{|\(|async\b|function\b|\w+\s*=>)/.test(next)) return true;
   }
   return false;
+}
+
+// Whether a template literal puts a value into SQL. Reason: names of tables and columns cannot be bound, so a query
+// builder that interpolates only those, and binds the values, is written the right way.
+const SQL_PART = /^\s*(?:\w*(?:table|where|scope|order|column|cols|field|assignment|clause|placeholder|marks|join|select|schema)\w*\b|build[A-Z]\w*\(|\w+(?:\.\w+)*\.map\(\s*\(?\w*\)?\s*=>\s*['"]\?['"])/i;
+function sqlValues(m, a, i) {
+  if (!m[0].includes('`')) return true;
+  return [...a.text[i].matchAll(/\$\{([^}]*)/g)].some((x) => !SQL_PART.test(x[1]));
 }
 
 function topLevelParts(s) {
@@ -222,6 +231,24 @@ export const SIGNALS = [
   { id: 'IT-01', langs: ['py'], need: { testFile: true }, re: /\b(?:Magic|Async)?Mock\(\s*\)/, note: 'bare Mock accepts any call: create_autospec or Mock(spec=...)', ref: IT },
   { id: 'HS-01', langs: ['py', 'js', 'kt', 'rs'], need: { testFile: true }, re: /\btime\.sleep\(|\bwaitForTimeout\(|\bThread\.sleep\(|\bsetTimeout\(\s*[\w$]+\s*,\s*\d{3,}|\bstd::thread::sleep\(/, note: 'fixed sleep in a test: wait for the condition, or control the clock', ref: HS },
   { id: 'HS-02', langs: ['py', 'js', 'kt', 'rs'], need: { testFile: true }, src: 'text', re: /\b(?:fetch|axios\.\w+|requests\.\w+|httpx\.\w+|page\.goto|http\.get|got|urlopen|reqwest::get)\(\s*["'`]https?:\/\/(?!localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|example\.(?:com|org|net)|[\w.-]*\.(?:test|example|invalid|localhost)\b)[\w.-]+/, note: 'test calls a real host: local stack, fake or recorded response', ref: HS },
+  // Security. Reason: these are kept to forms that are wrong in nearly every program; judgement calls stay in the skill.
+  { id: 'ST-01', langs: ['py', 'js'], need: { codeFile: true }, src: 'text', re: /\.(?:execute|executemany|query|raw|prepare|exec|all|get|run|\$queryRawUnsafe|\$executeRawUnsafe)\(\s*(?:f["']{1,3}[^"']*\b(?:select|insert|update|delete)\b[^;]*\{|`[^`]*\b(?:select|insert|update|delete)\b[^`]*\$\{|["'][^"']*\b(?:select|insert|update|delete)\b[^"']*["']\s*(?:\+|%\s*[\w(]|\.format\())/i, check: sqlValues, note: 'SQL put together from values: bind them as parameters; pick names of tables and columns from a fixed list', ref: ST },
+  { id: 'ST-02', langs: ['py', 'js'], need: { codeFile: true }, src: 'text', re: /\bshell\s*=\s*True\b|\bos\.(?:system|popen)\(|\bexec(?:Sync)?\(\s*(?:`[^`]*\$\{|["'][^"']*["']\s*\+)/, check: (m, a, i) => !/\.exec\(/.test(a.text[i]) || /child_process|cp\.exec/.test(a.text[i]), note: 'a shell parses this text: pass the program and a list of arguments, without a shell', ref: ST },
+  { id: 'ST-03', langs: ['js'], need: { codeFile: true }, src: 'text', re: /\bdangerouslySetInnerHTML\b|\.(?:innerHTML|outerHTML)\s*\+?=(?!=)|\.insertAdjacentHTML\(|\bdocument\.write\(/, check: (_m, a, i) => !/(?:innerHTML|outerHTML)\s*=\s*(?:''|""|``)|purify|saniti[sz]e|escape(?:Html|HTML)?\(/i.test(a.text[i]) && !/HTML\s*=\s*[A-Z][A-Z0-9_]+\s*;?\s*$/.test(a.text[i]), note: 'text becomes markup: textContent or framework rendering; if it has to be HTML, sanitise it here', ref: ST },
+  { id: 'ST-04', langs: ['py', 'js'], need: { codeFile: true }, re: /\bpickle\.loads?\(|\bmarshal\.loads?\(|\byaml\.(?:load|unsafe_load|full_load)\(|(?<![\w.])eval\(|\bnew Function\(/, check: (_m, a, i) => !/SafeLoader|loads\(\s*pickle\.dumps/.test(a.code[i]), note: 'data can run as code here: JSON, yaml.safe_load, or a lookup table', ref: ST },
+  { id: 'ST-05', langs: ['py', 'js', 'rs'], need: { codeFile: true }, re: /\bverify\s*=\s*False\b|\brejectUnauthorized\s*:\s*false\b|\bdanger_accept_invalid_certs\(\s*true\s*\)|\b_create_unverified_context\b|\bcheck_hostname\s*=\s*False\b/, note: 'certificate check switched off: anyone on the path can read and change this. Trust the missing CA instead', ref: ST },
+  { id: 'ST-06', langs: ['py', 'js', 'kt'], need: { codeFile: true }, re: /\b\w*(?:token|secret|passw(?:or)?d|otp|nonce|sessionId|session_id|invite|resetCode|reset_code|apiKey|api_key)\w*\s*(?::\s*\w+\s*)?=(?!=).*(?:\bMath\.random\(|\brandom\.(?:random|randint|choices?|randrange|getrandbits|sample)\(|\bRandom\(\)|\bRandom\.next)/i, note: 'guessable random value used as a secret: crypto.randomBytes/randomUUID, secrets.token_urlsafe, SecureRandom', ref: ST },
+  { id: 'ST-07', langs: ['py', 'js'], need: { codeFile: true }, src: 'text', re: /(?:\bhashlib\.(?:md5|sha1|sha256|sha512)\(|\bcreateHash\().*\bpass(?:word|wd|phrase)\w*/i, note: 'fast hash on a password: Argon2id, scrypt or bcrypt with a salt per password', ref: ST },
+  { id: 'ST-08', langs: ['py', 'js'], need: { codeFile: true }, re: /\b(?!typeof)\w*(?:signature|hmac)\w*(?:\(\))?\s*(?:===?|!==?)\s*(?!null\b|undefined\b|None\b|typeof\b|true\b|false\b)[A-Za-z_]\w*/i, note: 'a signature compared with == leaks how much matched: timingSafeEqual or hmac.compare_digest', ref: ST },
+  { id: 'ST-09', langs: ['py', 'js'], need: { codeFile: true }, src: 'text', re: /["']verify_signature["']\s*:\s*False|\balgorithms?\s*[:=]\s*\[?\s*["']none["']|\bjwt\.decode\(\s*[\w.]+\s*\)/i, note: 'this reads a token without checking who signed it: verify with a pinned algorithm and key', ref: ST },
+  { id: 'ST-10', langs: ['py', 'js'], need: { codeFile: true }, src: 'text', re: /\ballow_origins\s*=\s*\[\s*["']\*["']|\borigin\s*:\s*true\b|Access-Control-Allow-Origin["']\s*[,:\]].*(?:req|request)\.(?:headers|header|get)\b/i, check: (m, a) => /credentials["']?\s*[,:=]\s*["']?true/i.test(a.textFull), note: 'every site may call this with the signed-in user\'s cookies: list the allowed origins', ref: ST },
+  { id: 'ST-11', langs: ['js', 'py'], need: { codeFile: true }, re: /\b\w*(?:attempt|fail|hits|limit|bucket|throttl|strike|lockout)\w*\.(?:delete\(\s*(?:[\w.#]+\.keys\(\)\.next\(\)\.value|oldest\w*|first\w*)|popitem\(\s*last\s*=\s*False|pop\(\s*next\(\s*iter\()/i, note: 'a full limiter that drops its oldest counter can be reset by flooding it with new keys: count in a fixed array of cells picked by a keyed hash, which never fills up', ref: ST },
+  { id: 'ST-12', langs: ['py', 'js'], need: { codeFile: true }, re: /\b(?:path\.(?:join|resolve)|os\.path\.join|sendFile|send_file|readFile(?:Sync)?|createReadStream|open|fetch|axios\.get|requests\.get|httpx\.get|redirect)\([^;]*\b(?:req|request|ctx)\.(?:params|query|body|args|form|GET|POST|query_params)\b/, note: 'a value from the request decides the file, address or redirect: look it up in a list, or resolve it and check that it stays inside', ref: ST },
+  { id: 'ST-13', langs: ['js'], need: { codeFile: true }, src: 'text', re: /\b(?:localStorage|sessionStorage)\.setItem\(\s*["'`][^"'`]*(?:token|jwt|session|secret|refresh)/i, note: 'any script on the page can read this: keep the session in an HttpOnly cookie', ref: ST },
+  { id: 'ST-14', langs: ['py', 'js'], need: { codeFile: true }, re: /\b(?:console\.\w+|print|log(?:ger|ging)?\.\w+)\([^;]*(?<![\w])(?:\w+\.)?(?:password|passwd|accessToken|access_token|refreshToken|refresh_token|apiKey|api_key|authorization|secretKey|secret_key)\b(?!\s*(?:\)\s*\?|\?|is\b|===?|!==?))/i, note: 'a secret goes into the log: log an id, or that it is present', ref: ST },
+  // Latency and memory of calls out and of things that keep running.
+  { id: 'PT-04', langs: ['py'], need: { codeFile: true }, re: /\brequests\.(?:get|post|put|patch|delete|head|request)\((?:[^()]|\([^()]*\))*\)/, check: (m) => !/\btimeout\s*=|\*\*/.test(m[0]), note: 'requests has no timeout of its own, so a silent server holds this caller for ever: timeout=(connect, read)', ref: PT },
+  { id: 'MG-TIMER-01', langs: ['js'], need: { codeFile: true }, re: /^\s*(?:window\.|globalThis\.)?setInterval\(/, check: (_m, a, i) => !/\)\s*\.unref\(\)/.test(a.full.slice(a.code.slice(0, i).join('\n').length, a.code.slice(0, i + 25).join('\n').length)), note: 'interval started and its handle dropped, so nothing can end it: keep the handle and clear it where its owner ends', ref: MG },
 ];
 
 // Test helper: is the value compared computed (arithmetic or an aggregate) rather than stored and read back?

@@ -23,6 +23,10 @@
 | D19 | 2026-12-23 | Accepted | Delivery, evidence | Whole-app benchmark; build the least that does all of it; a written specification is already agreed | Extends D15; amends D16 |
 | D20 | 2026-12-23 | Accepted | Delivery, review | A repeated mistake becomes a check; boundaries shown in paths; excuse comments are findings | Extends D14, D19 |
 | D21 | 2026-12-24 | Accepted | Delivery, review, evidence | A lighter path: one reviewer, must-fix or can-wait, no wait on a written specification | Amends D16, D19 |
+| D22 | 2026-12-25 | Accepted | Skill content, testing | The kit keeps lists, low-level rules and proof; ways of working are left to the model | Amends D4, D15 |
+| D23 | 2026-12-25 | Accepted | CI, review | Tests are proven, risky changes attacked, red rounds fixed automatically; one review per change | Amends D16, D21 |
+| D24 | 2026-12-25 | Accepted | Security | Security rules cited while code is written | Extends D14 |
+| D25 | 2026-12-26 | Accepted | Delivery, review | A to-do list for each kind of work, shown when it starts and checked in review | Extends D16, D22 |
 
 ## D1. Skills instead of a long CLAUDE.md
 
@@ -259,3 +263,70 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
   - The eight Opus builds of `halden` were reviewed twice by accident, because two runs shared a results file. The two serious problems were each reported by one review and missed by the other, so a difference of one or two problems means nothing. The runner now gives each run its own file, and the judge refuses repeated builds.
   - The benchmark is a new, small, fully specified service. It does not cover changes to a large existing codebase, an unclear request, or a release.
 - **Rejected:** dropping the review, because its value on larger work is unmeasured; tuning further on `studio`, because the differences left are smaller than the noise.
+
+## D22. Lists, low-level rules and proof
+
+- **Context:** a study with parts of the kit removed (`studio`, four builds per variant for each of Sonnet 5.6 and Opus 5.6) showed what the parts are worth. Average cost per build, all problems and serious problems over eight builds, and planted faults the tests missed:
+
+| Variant | Cost | Problems | Serious | Missed by tests |
+|---|---|---|---|---|
+| no kit | $0.82 | 12 | 3 | 17 |
+| kit without the review agent | $1.38 | 9 | 1 | 14 |
+| lean text | $1.89 | 10 | 0 | 7 |
+| full kit | $2.17 | 14 | 3 | 12 |
+
+  More text did not give better software. Current models design and write well without instruction; they forget protections nobody asked for, and they do not check whether their tests would notice a bug.
+- **Options:** keep the full text; reduce the kit to hooks; keep what a model does not supply by itself (chosen).
+- **Outcome:**
+  - Skills and the working agreement hold lists of what must be covered, traps with their reasons, numbers for latency and memory, and ways to prove a result. Method, intake questions and repeated pitfalls are gone; the depth stays in `references/`. All `SKILL.md` files together went from 250 KB to about 146 KB.
+  - `testing` starts from inventories: routes, roles, settings, statuses and migrations are listed by code, and a new one without a test fails. `deep-checks.md` covers attack tests, random operations against a model, failures planted in dependencies, growth, memory and old against new.
+  - The working agreement asks for the protections every public service needs, such as slowing down repeated wrong passwords. Sonnet left that limit out in 5 of 12 builds with earlier versions, and in 0 of 12 with the clearer rule. The rule was only tried on `studio`.
+  - The test check compares content: code put back to what a passing run has seen counts as tested, so an agent that breaks its code on purpose is not stopped for repairing it. When it does stop the agent, it asks for the complete report again, because the last message is what the person reads.
+- **Rejected:** adopting other public skill collections: none improved results in a trial. A rule to read the file's history before a fix: no gain in 48 reviews.
+- **Check afterwards:** whole-app builds with the kit before and after this change, three per app and model (Sonnet 5.6 and Opus 5.6), read by a reviewer that did not know the version:
+
+| App | Kit | Builds | Cost | Hidden checks failed | Bugs | Design | Missing tests | Serious |
+|---|---|---|---|---|---|---|---|---|
+| `studio`, `teamnotes` | before | 12 | $2.42 | 8 | 7 | 9 | 22 | 1 |
+| `studio`, `teamnotes` | shortened | 12 | $2.63 | 2 | 12 | 3 | 27 | 4 |
+| `halden` (holdout) | before | 6 | $2.26 | 0 | 0 | 3 | 8 | 0 |
+| `halden` (holdout) | final | 6 | $2.51 | 0 | 3 | 0 | 11 | 0 |
+
+  The shorter text lost nothing the hidden checks can see, but it made builds neither cheaper nor clearly better, and it had more bugs in both rows. The numbers are too small to settle that. One serious bug followed the kit's own advice for a full limiter table (one counter shared by all new visitors), which let an attacker lock everybody out. The final version replaces that advice with a fixed array of counters and adds a rule on shared caps; the holdout ran with it. The findings on `teamnotes` led to these rules, so it is a tuning app from now on. The checks in the pipeline (D23) are not part of these numbers.
+- **Limits:** on ten past fixes from a large private desktop application, Opus 5.6 solved five with the kit and five without, at $2.30 and $1.65. The kit's value on such work is not shown.
+
+## D23. Proof, an attacker and an automatic fixer
+
+- **Context:** the gate relied on the author to fix findings, on reviewers to guess whether tests mean anything, and the same change was reviewed before the push and again in the pull request.
+- **Outcome:**
+  - `test-proof.mjs` puts the old code back, which must turn the tests red, then plants small faults in the changed lines. Unnoticed faults go to the reviewers and do not block by themselves, because some change nothing that matters.
+  - A third reviewer plays the attacker when a changed file is about access, money, uploads or an entry point. It looks at whole files: a missing check leaves no word in the diff.
+  - `pr-fix.yml` answers a red round with a patch, at most three times. Writing, testing and pushing are separate jobs, so none holds a credential and runs code of the pull request. The patch may add to tests but not change a line of an existing one, and may touch source, tests, styles, SQL and documentation only: `package.json`, hooks and settings are for a person, because a machine acts on them by itself. An audit of the first version got three such changes past it, which is why the rule names what is allowed instead of what is not.
+  - One review per change: `git-guard` asks for one before a push only where the protected branch has no review job.
+  - The security job also scans the change for known insecure patterns.
+- **Consequences:** one more secret, a deploy key, because a push with the workflow's own token starts no checks. Three rounds cost up to three reviews and three fixes. A person still merges.
+- **Rejected:** a personal access token (reaches every repository of its owner); blocking on every unnoticed fault (equivalent faults would block sound changes); a fixer that runs the tests itself (it would run code of the pull request beside a token).
+- **Checked:** the scripts have unit tests, and on a local repository with a planted missing owner check the reviewers found it, the attacker joined, and the fixer closed it with tests that pass. **Not checked:** the workflows on GitHub, the push with a deploy key starting a new round, and the scanner container. The install steps in `pr-loop.md` prove them on throwaway pull requests.
+
+## D24. Security rules while writing
+
+- **Context:** `code-guide` cited rules on speed, memory and concurrency, and none on security. In 5 of 32 benchmark builds a sign-in limiter could be reset by flooding it with other names, a flaw that follows from bounding its memory in the obvious way.
+- **Outcome:** fourteen security rules in `security-gate` → `code-traps.md`, cited on the line that likely breaks them, plus one for HTTP calls without a timeout and one for timers nobody can stop. The memory rule on bounded caches now names the exception for limiters.
+- **Checked:** each rule has a case that must match and one that must not. Over about 2,500 files of existing private projects the sixteen rules gave 12 hits, most of them harmless on reading; rules that misfired were narrowed.
+
+## D25. A to-do list for each kind of work
+
+- **Context:** what a server or a route needs besides its feature was spread over the skills and the release check. Validation on the server and rate limits came up while writing; logging, error tracking, monitoring and alerts only when somebody named them or at the release.
+- **Options:** longer skills; a second stop before finishing; lists that appear when a kind of work starts (chosen).
+- **Outcome:** eighteen lists of at most a dozen lines in one file. A hook shows the fitting ones on a request to build something, reading a document the request names, and when new code shows the kind, once per session and agent. The local reviewer and the pipeline's reviewers get the lists for the change and look for the code and the test behind each line. A gap blocks when the reviewer can say who suffers from it. What a project needs once, such as error tracking, is a note and never blocks.
+- **Consequences:** whoever adds a kind adds one entry and two test cases. List lines count as asked for, unless they change an answer the specification promises. Accounts at outside services stay the owner's decision: the agent prepares its side and names what is not in place.
+- **Rejected:** stopping the agent until each line is answered: it invites empty ticks, and the independent review sees the code.
+- **Checked:** each kind has a case that must match and one that must not. A scan of about 2,050 product files of existing private projects showed wrong matches for routes, payments and models, which were narrowed. `studio` was then built three times per version by Sonnet 5.6, and a model that did not know the version compared code and final message with 33 lines of four lists:
+
+| Kit | In the code | Partly | Named to the owner | Missing | Cost |
+|---|---|---|---|---|---|
+| without lists | 9.0 | 15.3 | 1.0 | 6.7 | $1.17 |
+| lists, first version | 10.7 | 16.7 | 1.7 | 3.0 | $1.37 |
+| lists, final version | 21.3 | 10.0 | 0 | 0.7 | $1.54 |
+
+  Averages per build; one line did not apply. The first version came too late (the request only named a document), stood against the rule to build nothing unasked, and allowed silent gaps. All final builds passed every hidden check, and the blind review found one bug in three builds against two before. The code grew by about a third. **Limits:** one app and one model, measured with the same lists the agents were given; three builds do not show an effect on bugs. An independent review afterwards found five defects, each now a test: a carriage return in a pull request could hide code from the lists and from the printed diff, lockfiles counted as code, one slow pattern, lists repeated when state could not be written, and left-over lists answering an unrelated question. Lists also return after a compaction, which drops them from the context.

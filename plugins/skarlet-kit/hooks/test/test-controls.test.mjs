@@ -90,6 +90,38 @@ test('a throwaway script outside any repository needs no test, a file in another
   assert.equal(untested(sid).files.length, 2, 'a project without git still gets the check');
 });
 
+test('code put back to what a run already passed on is tested, any other content is not', () => {
+  const dir = repo('feat/restore');
+  const app = path.join(dir, 'app.py');
+  const other = path.join(dir, 'other.py');
+  const rewrite = (file, content, later) => {
+    fs.writeFileSync(file, content);
+    touch(file, later);
+  };
+  handle({ session_id: sid, hook_event_name: 'SessionStart' });
+  // Reason: a second after the start, because a file written in the same millisecond can count as older than it.
+  rewrite(app, 'limit = 5', 1000);
+  run('pytest', '3 passed', { cwd: dir });
+  assert.equal(untested(sid, undefined, dir), null);
+  rewrite(app, 'limit = 0', 5000);
+  run('pytest', '1 failed, 2 passed', { cwd: dir });
+  assert.deepEqual(untested(sid, undefined, dir).files.map((f) => path.basename(f)), ['app.py'], 'still broken');
+  rewrite(app, 'limit = 5', 9000);
+  assert.equal(untested(sid, undefined, dir), null, 'back to what passed');
+  rewrite(other, 'x = 1', 9000);
+  assert.deepEqual(untested(sid, undefined, dir).files.map((f) => path.basename(f)), ['other.py'], 'a file no run has seen');
+  rewrite(app, 'limit = 7', 9000);
+  touch(other, -HOUR);
+  run('pytest', '3 passed', { cwd: dir });
+  rewrite(app, 'limit = 5', 20000);
+  assert.deepEqual(untested(sid, undefined, dir).files.map((f) => path.basename(f)), ['app.py'], 'an older version than the last one that passed');
+});
+
+test('the stop check asks for the full report again', () => {
+  edit('src/a.py');
+  assert.match(gate.decide({ session_id: sid, hook_event_name: 'Stop' }).reason, /complete report again/);
+});
+
 test('stop check blocks once per edit, then lets the agent stop', () => {
   assert.equal(gate.decide({ session_id: sid, hook_event_name: 'Stop' }), null);
   edit('/r/src/app.py');
@@ -423,22 +455,41 @@ test('guard lets an edit pass when it cannot remember that it stopped it', () =>
 });
 
 test('git-guard blocks an unreviewed push, and the option turns that off', () => {
-  edit('/r/src/app.py');
+  const dir = repo('feat/x');
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+  edit(path.join(dir, 'src', 'app.py'));
   run('pytest', '3 passed');
-  const push = (env = {}) => spawnSync(process.execPath, [path.join(HOOKS, 'git-guard.mjs')], {
-    input: JSON.stringify({ session_id: sid, tool_name: 'Bash', tool_input: { command: 'git push origin feat/x' }, cwd: DATA }),
+  const push = (env = {}, cwd = dir) => spawnSync(process.execPath, [path.join(HOOKS, 'git-guard.mjs')], {
+    input: JSON.stringify({ session_id: sid, tool_name: 'Bash', tool_input: { command: 'git push origin feat/x' }, cwd }),
     encoding: 'utf8', env: { ...process.env, SKARLET_KIT_SKIP_GIT_GUARD: '', ...env },
   });
   const blocked = push();
   assert.equal(blocked.status, 2);
   assert.match(blocked.stderr, /no review has looked at/);
   assert.equal(push({ CLAUDE_PLUGIN_OPTION_REVIEW_GATE: 'false' }).status, 0);
+  // The review job on the pull request takes over, once it is on the protected branch of the server.
+  const flow = path.join(dir, '.github', 'workflows', 'gate.yml');
+  fs.mkdirSync(path.dirname(flow), { recursive: true });
+  const publish = (text) => {
+    fs.writeFileSync(flow, text);
+    git('add', '-A');
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'gate');
+  };
+  publish('on:\n  pull_request:\njobs:\n  review:\n    steps:\n      - run: node pr-review.mjs\n');
+  assert.equal(push().status, 2, 'a workflow that is only in this push has reviewed nothing');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(push().status, 0);
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  assert.equal(push({}, path.join(dir, 'src')).status, 0, 'also from a folder below the root');
+  publish('on:\n  pull_request:\njobs:\n  test:\n    steps:\n      # - run: node pr-review.mjs\n      - run: npm test\n');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(push().status, 2, 'a job that is commented out reviews nothing');
   reviewed();
   assert.equal(push().status, 0);
 });
 
 test('session start gives the working agreement, and the option turns it off', () => {
   const start = (env = {}) => spawnSync(process.execPath, [path.join(HOOKS, 'working-agreement.mjs')], { input: '{}', encoding: 'utf8', env: { ...process.env, ...env } });
-  assert.match(JSON.parse(start().stdout).hookSpecificOutput.additionalContext, /independent review before pushing/);
+  assert.match(JSON.parse(start().stdout).hookSpecificOutput.additionalContext, /One independent review for every change/);
   assert.equal(start({ CLAUDE_PLUGIN_OPTION_WORKING_AGREEMENT: 'false' }).stdout, '');
 });

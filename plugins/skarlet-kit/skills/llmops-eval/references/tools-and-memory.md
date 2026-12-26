@@ -15,7 +15,7 @@ Tool = name + description + schema + implementation. First three are prompt text
 - Never model-supplied: destination (recipient, channel, URL, webhook, table), identity (user, tenant, owner), current date. Inject server-side (Albada ch5; L&H P21; Berryman ch8).
 - Deterministic work in tools/code: arithmetic, date/tz math, unit/currency conversion, counting, ID matching, string-equality (Huyen ch6; Albada ch4).
 - Per-tool timeout, rate-limit awareness; metadata (timeout, auth) stored with definition (GraphRAG ch6).
-- Tool rename / schema change / description change = prompt change → rerun eval. Model swap changes tool preferences → re-evaluate toolset (Huyen ch6).
+- Tool rename / schema change / description change = prompt change → rerun eval. Model swap changes tool preferences → re-evaluate toolset (Huyen ch6). Widening a grant or tool re-runs the adversarial evals.
 - Split a complex function into two simpler tools before upgrading the model (Huyen ch6).
 - Unit-test every tool without a model: happy, malformed, adversarial, error, timeout; mock catastrophic deps (Albada ch9).
 

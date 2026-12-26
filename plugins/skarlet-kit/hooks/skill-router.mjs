@@ -131,21 +131,30 @@ const DOCUMENT = /(?:^|[\s"'`(@])((?:[\w.-]+[\\/])*[\w.-]+\.(?:md|mdx|txt|rst|ad
 const NOT_A_SPEC = /^(?:readme|changelog|claude|agents|license|contributing)\b/i;
 const DOCUMENT_BYTES = 64 * 1024;
 
-export function matchDocument(prompt, cwd) {
+// The text of the project documents a prompt names, at most three.
+export function namedDocuments(prompt, cwd) {
   if (typeof prompt !== 'string' || !cwd) return [];
   const names = [...typedText(prompt).matchAll(DOCUMENT)].map((m) => m[1]).filter((n) => !NOT_A_SPEC.test(path.basename(n)));
+  const texts = [];
   for (const name of names.slice(0, 3)) {
     try {
       // Boundary: only files inside the project, links resolved.
       const root = fs.realpathSync(cwd);
       const file = fs.realpathSync(path.resolve(root, name));
       if (!file.startsWith(root + path.sep)) continue;
-      // Reason: one matching word in a long document is chance ("error" does not make it a debugging task).
-      const skills = rank(head(file)).filter((h) => h.words > 1).map((h) => h.skill);
-      if (skills.length) return skills.slice(0, MAX_SKILLS);
+      texts.push(head(file));
     } catch {
       continue;
     }
+  }
+  return texts;
+}
+
+export function matchDocument(prompt, cwd) {
+  for (const text of namedDocuments(prompt, cwd)) {
+    // Reason: one matching word in a long document is chance ("error" does not make it a debugging task).
+    const skills = rank(text).filter((h) => h.words > 1).map((h) => h.skill);
+    if (skills.length) return skills.slice(0, MAX_SKILLS);
   }
   return [];
 }

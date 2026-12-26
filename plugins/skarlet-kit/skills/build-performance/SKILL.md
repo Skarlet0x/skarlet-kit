@@ -5,93 +5,52 @@ description: 'Making compilation and builds fast (C++, Rust, TypeScript). Use wh
 
 # Build Performance
 
-Compile time is the length of your feedback loop, and the feedback loop determines how you work. Past roughly ten seconds you stop rebuilding to check things; past a minute you start batching changes and debugging by inference instead of by observation. **Build speed is a correctness tool, not a comfort.**
-
-As with runtime performance: **measure before changing anything.** Build-time intuition is worse than runtime intuition, because the cost is spread across hundreds of translation units and is almost never where it feels.
+Past about ten seconds you stop rebuilding to check things, so build speed is a correctness tool. Measure before changing anything; the cost is rarely where it feels.
 
 ## Measure first
 
-- **C++/Clang: `-ftime-trace`** emits a per-file JSON trace you can open in a flame-graph viewer. It shows which headers and which template instantiations actually cost — usually a surprise.
-- GCC: `-ftime-report`. MSVC: `/Bt+ /d2cgsummary`, and `/d1reportTime` for template costs.
-- **Ninja: `.ninja_log`** holds the duration of every edge. Sort it; the top twenty targets are the whole problem.
-- Time a **clean** build and an **incremental** build after touching one `.cpp`, then after touching one common header. Those three numbers diagnose different diseases: clean-build time is total work, one-file incremental is per-TU cost, common-header incremental is your dependency graph.
-- Rust: `cargo build --timings` produces an HTML report of per-crate time and parallelism.
-- TypeScript: `tsc --extendedDiagnostics` and `--generateTrace`.
+Time three builds: **clean** (total work), **incremental after one source file** (per-file cost), **incremental after one common header** (the dependency graph). Each points to a different fix.
 
-## C++ — where the time actually goes
+- Clang: `-ftime-trace` (names the headers and template instantiations that cost). GCC: `-ftime-report`. MSVC: `/Bt+ /d2cgsummary`, `/d1reportTime`.
+- Ninja: sort `.ninja_log` by duration; the top twenty targets are the problem.
+- Rust: `cargo build --timings`. TypeScript: `tsc --extendedDiagnostics`, `--generateTrace`.
 
-Usually in this order:
+## C++, in the usual order of cost
 
-### 1. Headers you did not need
-Every `#include` in a header is paid by every translation unit that includes it, transitively. One heavy header included widely can dominate a whole build.
-
-- **Forward declare in headers; include in sources.** A pointer or reference needs only a declaration.
-- Do not include `<iostream>`, `<regex>`, `<format>` or similar in a widely-used header — some of these cost hundreds of milliseconds each, per TU.
-- Use include-what-you-use to find both the unnecessary includes and the ones you rely on transitively.
-- The **pimpl idiom** for a class whose private members drag in heavy types: the header stops depending on them entirely, at the cost of one indirection.
-- Prefer `<iosfwd>`-style forward-declaration headers where a library provides them.
-
-### 2. Templates
-- Templates are re-instantiated in every TU that uses them. `extern template` declares the instantiation once and defines it in a single source file.
-- Deeply recursive metaprogramming is quadratic in ways that do not show up until the codebase is large. `-ftime-trace` names the offenders.
-- Constrain generic code with concepts rather than SFINAE — it is faster to compile and vastly better to read.
-
-### 3. Linking
-Often the single largest serial step, and the one people forget:
-
-- **Use a fast linker: `mold` (Linux), `lld` (cross-platform).** Often several times faster than `ld` for one flag.
-- **Split debug info** (`-gsplit-dwarf`, `-Wl,--gdb-index`) so the linker is not copying gigabytes of DWARF.
-- Debug builds: `-g1` or `-gline-tables-only` is usually enough for a stack trace and much cheaper than `-g3`.
-- Prefer dynamic linking during development; static-link for release.
-- LTO is a release-build feature. Never enable it for local iteration.
-
-### 4. Not caching
-- **`ccache` / `sccache`.** A cache hit is close to free, and it turns branch switching and clean rebuilds from minutes into seconds. Share it in CI, keyed properly.
-- `sccache` also caches Rust.
-
-### 5. The build system itself
-- **Ninja over Make.** Faster dependency checking and better parallelism; CMake generates it with `-G Ninja`.
-- Keep `-j` at core count; oversubscribing thrashes memory, and a linker step can need gigabytes.
-- **Unity builds** (batching several `.cpp` into one TU) can cut clean builds dramatically — but they make incremental builds worse and hide missing includes. Good for CI, usually wrong for local iteration.
-- **Precompiled headers** for a stable set of big system headers. Worthless if the PCH contents change often.
-- Check for accidental dependency edges: a generated header everything depends on serializes the build.
-- C++20 modules genuinely help when your toolchain and dependencies support them — check that before committing to a migration.
+1. **Headers.** Forward declare in headers, include in sources. Keep `<iostream>`, `<regex>`, `<format>` out of widely used headers (each can cost hundreds of milliseconds per TU). Use include-what-you-use; pimpl where private members drag in heavy types.
+2. **Templates.** `extern template` for common instantiations; concepts rather than SFINAE.
+3. **Linking**, often the largest serial step.
+   - Fast linker: `mold` (Linux) or `lld`.
+   - Split debug info (`-gsplit-dwarf`, `-Wl,--gdb-index`); `-g1` or `-gline-tables-only` is usually enough in debug builds.
+   - Link dynamically in development. LTO is for release builds only.
+4. **Caching.** `ccache` or `sccache` (also caches Rust), shared with CI.
+5. **Build system.**
+   - Ninja over Make (`-G Ninja`). Keep `-j` at core count; link steps can need gigabytes each.
+   - Look for a generated header everything depends on; it serializes the build.
+   - Unity builds speed up clean builds but slow incremental ones and hide missing includes: CI at most. Precompiled headers only for a stable set of system headers. Fix includes before either, since both mask the problem.
+   - C++20 modules only after checking toolchain and dependency support.
 
 ## Rust
 
-- `cargo build --timings` first.
-- **Split a large crate into a workspace.** The crate is the unit of parallelism *and* of recompilation; one enormous crate rebuilds entirely for a one-line change.
-- Keep `debug = false` or `debug = 1` in the dev profile; full debug info is a large share of dev build time.
-- `codegen-units` higher in dev for parallelism, `1` in release for speed of the output.
-- The Cranelift backend for dev builds where it is available.
-- Audit heavy proc-macro dependencies — they compile and then run at build time.
-- `cargo check` while iterating; it skips codegen entirely.
+- Split a large crate into a workspace: the crate is the unit of parallelism and of recompilation.
+- Dev profile: `debug = false` or `1`, higher `codegen-units` (`1` in release), Cranelift backend where available.
+- Audit heavy proc-macro dependencies; they compile, then run at build time.
+- `cargo check` while iterating.
 
 ## TypeScript and JavaScript
 
-- **Project references** with `composite: true` so `tsc` rebuilds only what changed, plus `--incremental`.
-- **Separate typechecking from transpiling.** Bundle with `esbuild`/`swc` (very fast, no typecheck) and run `tsc --noEmit` in parallel. This is usually the single biggest win available.
-- `isolatedModules` keeps files independently transpilable.
-- `skipLibCheck: true` — checking every `.d.ts` in `node_modules` is rarely worth its cost.
-- Watch for a handful of pathological types: deep conditional and recursive types can dominate check time. `--generateTrace` finds them.
+- Separate typechecking from transpiling: bundle with `esbuild` or `swc` (`isolatedModules` on) and run `tsc --noEmit` in parallel. Usually the largest win.
+- Project references with `composite: true`, plus `--incremental`; `skipLibCheck: true`.
+- A few deep conditional or recursive types can dominate check time; `--generateTrace` finds them.
 
 ## CI
 
-- **Cache the compiler cache**, not just dependencies — keyed on toolchain plus a hash of the lockfile.
-- Cache `~/.cargo`, `node_modules`, and the build directory where the tool supports reuse.
-- Cancel superseded runs (`concurrency` with `cancel-in-progress`); five pushes should not run five full builds.
-- Split independent targets into parallel jobs; run the longest first.
-- Build once and pass the artifact between jobs rather than rebuilding per job.
-- A warm cache is the difference between a 2-minute and a 20-minute pipeline — see `ci-cd` on keeping PR runs under ten minutes.
+- Cache the compiler cache as well as dependencies, keyed on toolchain plus lockfile hash.
+- Cancel superseded runs (`concurrency` with `cancel-in-progress`).
+- Run independent targets in parallel, longest first; build once and pass the artifact on. PR runs stay under ten minutes (`ci-cd`).
 
 ## Keeping it fast
 
-Build times regress the way performance does: gradually, through changes each of which is individually fine.
-
-- Track clean and incremental build time over releases, and treat a regression as a real finding.
-- When adding a dependency, consider its build cost, not only its runtime cost — a header-only library that pulls in half of Boost is a permanent tax on every build (see `dependency-management`).
-- Fix the dependency graph before reaching for unity builds or precompiled headers. Those mask the problem; include discipline removes it.
-
-## Review output
-
-Report: clean-build time, one-file incremental time, common-header incremental time, the top targets by duration, and the dominant cost (parsing, instantiation, codegen, or linking). Then the fix and the measured result — a build change without before-and-after numbers is a guess.
+- Track clean and incremental times across releases and treat a regression as a finding.
+- Weigh a dependency's build cost before adding it; a heavy header-only library taxes every build (`dependency-management`).
+- Report the three build times, the top targets and the dominant cost (parsing, instantiation, codegen, linking), before and after the fix.

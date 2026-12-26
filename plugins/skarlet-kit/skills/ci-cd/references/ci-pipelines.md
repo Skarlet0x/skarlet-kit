@@ -87,10 +87,10 @@ Trunk-based; merge queue when ≥2 contributors or many PRs (tests the merged re
 - Dependabot-triggered runs see only Dependabot secrets and a read-only token unless the workflow raises `permissions:`; a secret set only under Actions is empty there.
 
 ## Automated CI fixes
-Default: the session that wrote the change fixes it (`pr-loop.md`). The rules below apply when a separate agent does it unattended.
+Installed from `templates/workflows/pr-fix.yml` with `pr-fix.mjs` (`pr-loop.md`); without it, the session that wrote the change fixes it. These rules explain the template and hold for any other unattended fixer.
 An agent that repairs red CI hides problems if it may make the failure go away by any means.
-- Scope: only after a failed run on a same-repository PR branch, never forks or `main`; skip if the branch moved since the failure; cap attempts per PR (two).
-- Roles: the agent edits files with a narrow tool list (read, edit, the project's lint/test/build commands, read-only git). The workflow re-runs every gate, then commits and pushes only if they pass. The agent never commits, pushes or merges; a person merges.
+- Scope: only after a failed run on a same-repository PR branch, never forks or `main`; skip if the branch moved since the failure; cap attempts per PR (three).
+- Roles, each in its own job: one edits with file tools only and hands over a patch; one runs the project's checks on the patch without any secret; one checks the patch again and pushes it, running nothing. No job both runs code of the PR and holds a credential. A person merges.
 - Root cause: trace the failure to the change that introduced it, fix the same mistake elsewhere, add a cheap guard (regression test, schema constraint). Not fixes: `eslint-disable`, renaming an unused variable to `_x`, skipped or deleted tests, looser schema or lint rules, pinning a dependency back.
 - Report: *Symptom / Root cause / Fix / Prevention* in the commit message and a PR comment.
 - Prove it on a throwaway PR with a deliberate failure (an unused variable), then close it.

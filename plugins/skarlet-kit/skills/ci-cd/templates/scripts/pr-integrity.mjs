@@ -9,12 +9,12 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const CODE = /\.(py|jsx?|mjs|cjs|tsx?|mts|rs|c|h|cc|cpp|hpp|kt|java|go|swift|cs|rb|php|vue|svelte|sql)$/i;
-const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|androidTest)\/|(^|\/)test_[^/]*\.py$|_test\.(py|go|rs)$|\.(test|spec|e2e)\.[cm]?[jt]sx?$|(Test|Tests|Spec)\.(kt|java)$|(^|\/)conftest\.py$/;
+export const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|androidTest)\/|(^|\/)test_[^/]*\.py$|_test\.(py|go|rs)$|\.(test|spec|e2e)\.[cm]?[jt]sx?$|(Test|Tests|Spec)\.(kt|java)$|(^|\/)conftest\.py$/;
 const SNAPSHOT = /\.snap$|(^|\/)(__snapshots__|goldens?|snapshots)\//;
-const GATE = /^\.github\/|(^|\/)\.claude\/|(^|\/)(CLAUDE\.md|AGENTS\.md|\.gitattributes|\.gitleaksignore|\.npmrc|\.nvmrc|\.?eslint[^/]*|ruff\.toml|biome\.jsonc?|tsconfig[^/]*\.json|vitest\.config\.\w+|jest\.config\.\w+|playwright\.config\.\w+|pytest\.ini|mypy\.ini|\.gitleaks\.toml|codecov\.ya?ml)$/;
+const GATE = /^\.github\/|(^|\/)\.claude\/|(^|\/)(CLAUDE\.md|AGENTS\.md|\.gitattributes|\.gitleaksignore|\.semgrepignore|\.npmrc|\.nvmrc|\.?eslint[^/]*|ruff\.toml|biome\.jsonc?|tsconfig[^/]*\.json|vitest\.config\.\w+|jest\.config\.\w+|playwright\.config\.\w+|pytest\.ini|mypy\.ini|\.gitleaks\.toml|codecov\.ya?ml)$/;
 const ASSERTION = /\bassert\w*(?:\.\w+)*!?\s*[(\s]|\bexpect\s*\(|\bverify\s*\(|\bpytest\.raises\s*\(/g;
 const SKIP = /\b(?:it|test|describe)(?:\.\w+)*\.(?:skip|only|todo|fixme)\b|\bpytest\.skip\s*\(|\bt\.Skip(?:f|Now)?\s*\(|\b(?:xit|fit|xdescribe|fdescribe)\s*\(|@pytest\.mark\.(?:skip|xfail)|#\[ignore\]|@(?:Ignore|Disabled)\b|\bunittest\.skip/;
-const SUPPRESS = /eslint-disable|@ts-(?:ignore|nocheck|expect-error)|#\s*type:\s*ignore|#\s*noqa|biome-ignore|\bNOLINT|#\[allow\(|@Suppress(?:Warnings)?\(|nosemgrep|gitleaks:allow/;
+const SUPPRESS = /eslint-disable|@ts-(?:ignore|nocheck|expect-error)|#\s*type:\s*ignore|#\s*noqa|biome-ignore|\bNOLINT|#\[allow\(|@Suppress(?:Warnings)?\(|\bnosem(?:grep)?\b|gitleaks:allow/;
 
 // Files that hold test and lint settings among other things: only a changed line about those counts.
 const MIXED = /(^|\/)(pyproject\.toml|setup\.cfg|tox\.ini|Cargo\.toml|vite\.config\.\w+|build\.gradle(\.kts)?)$/;
