@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tasksDir = path.join(here, 'tasks');
-const RUN_TIMEOUT_MS = 10 * 60 * 1000;
+const RUN_TIMEOUT_MS = 25 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 30 * 1000;
 const MAX_USD_PER_RUN = '3';
 const ALLOWED = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Skill', 'Bash(node:*)', 'Bash(npm test:*)', 'Bash(python:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(git status:*)', 'Bash(git diff:*)'];
@@ -53,7 +53,7 @@ function codeTerms(reply = '') {
   return words ? (100 * terms.length) / words : 0;
 }
 
-const outFile = path.join(here, 'results', new Date().toISOString().replace(/[:.]/g, '-'));
+const outFile = path.join(here, 'results', `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`);
 
 function workspace(task, overlay) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `bench-${task}-`));

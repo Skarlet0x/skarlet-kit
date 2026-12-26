@@ -118,11 +118,18 @@ Python docstring Args/Returns/Raises (Google or PEP 257 imperative summary); TS/
 - Converting every `#` to a prefix mechanically: A1 says delete first, prefix second.
 - Migration files get `Reason:` + `Compatibility:` even though tests don't.
 
+## Comments that excuse a shortcut
+A comment admitting that the real fix is a different one ("the proper fix would be", "quick workaround", "to keep the change small") is a finding about the code, not the comment. Later sessions read it as an accepted design and copy it.
+- Make the real fix when it is within the request. Otherwise open an issue with the consequence, keep one `TODO(#n):`, and name the shortcut in the handoff.
+- Deleting the comment and keeping the shortcut is worse: the only trace of the problem is gone.
+- A workaround for someone else's bug is fine and carries its link (A5).
+
 ## Detect
 | Symptom | Check | Cause -> fix |
 |---|---|---|
 | Bare markers | `grep -rnE "(TODO\|FIXME\|XXX\|HACK)" -- ':!*.md' \| grep -vE "TODO\(#[0-9]+\)"` | no issue -> open issue or delete |
 | TODO references closed issue | extract ids, `gh issue view N --json state` | stale -> delete comment |
+| Comment excusing a shortcut | `grep -rnEi "(proper\|real\|right\|better\|cleaner) (fix\|solution) (would\|is to)\|(quick\|temporary) (fix\|hack\|workaround)"` | known problem left in -> fix it, or issue plus `TODO(#n)` |
 | Commented-out code | grep comment lines ending `;`/`)` or starting with keywords (`return`, `if`, `def`) | dead code -> delete |
 | Agent-addressed notes | `grep -rnE "AI:\|LLM:\|AIDEV-"` | policy leak -> move to CLAUDE.md or delete |
 | History/author/date | `grep -rnEi "added by\|fixed\|// now \|20[0-9]{2}-[0-9]{2}"` in comments | changelog in code -> delete |

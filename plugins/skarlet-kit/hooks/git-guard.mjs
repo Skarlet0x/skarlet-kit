@@ -238,9 +238,9 @@ function checkUnreviewedPush(event, cwd) {
   const more = files.length > MAX_NAMED ? ` and ${files.length - MAX_NAMED} more` : '';
   block(
     `Blocked: no review has looked at the code this session changed (${names.join(', ')}${more}).\n\n` +
-    `Every change gets an independent review before it leaves this machine. Run the skarlet-kit:code-reviewer agent on the change, ` +
-    `and skarlet-kit:security-auditor as well if it touches sign-in, permissions, payments, personal data or uploads. ` +
-    `Fix what they find, run the tests again, then push. If you are a subagent that cannot start agents, hand the branch back unpushed.`
+    `Every change gets an independent review before it leaves this machine. Run the skarlet-kit:code-reviewer agent on the change; ` +
+    `it covers security too, so add skarlet-kit:security-auditor only for a large change to sign-in, permissions, payments, personal data or uploads. ` +
+    `Fix what must be fixed, run the tests again, then push. If you are a subagent that cannot start agents, hand the branch back unpushed.`
   );
 }
 

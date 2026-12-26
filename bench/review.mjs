@@ -65,4 +65,4 @@ const records = (await Promise.all(all('--model').map(async (m) => {
   return mine;
 }))).flat();
 fs.mkdirSync(path.join(here, 'results'), { recursive: true });
-fs.writeFileSync(path.join(here, 'results', `review-${Date.now()}.json`), JSON.stringify(records, null, 2));
+fs.writeFileSync(path.join(here, 'results', `review-${Date.now()}-${process.pid}.json`), JSON.stringify(records, null, 2));

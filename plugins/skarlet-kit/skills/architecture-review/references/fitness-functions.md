@@ -49,6 +49,22 @@ Atomic (one characteristic, one context) vs holistic (several together, e.g. lat
 5. Prove it fails: introduce a violation on a throwaway branch and watch it go red.
 6. Review quarterly; delete checks nobody acts on.
 
+## From a repeated mistake to a check
+An instruction can be read and set aside; a failing check cannot. When the same mistake turns up a second time in a project (in review, in CI, in a correction from the user), stop writing it down and make it impossible.
+1. Try to remove the chance first: a type that cannot hold the wrong value, a constraint, an API without the unsafe option. No check is needed then.
+2. Otherwise write the narrowest rule that catches both occurrences, in the linter the project already uses (a banned import or call, a syntax pattern, a small custom rule); a script or test where the linter cannot see it.
+3. The message is read by whoever broke the rule, often an agent: name what is wrong, what to use instead and why, in one or two sentences.
+4. Run it over the whole repository. Fix real hits in the same change; if correct code is flagged, narrow the rule instead of adding suppressions.
+5. Remove the prose the check replaces from `CLAUDE.md` or the docs, so there is one home for the rule.
+
+Keep judgement calls (naming, design, tone) in review: a rule that is wrong now and then teaches everyone to suppress it.
+
+## Boundaries a path can show
+Where code may run, or what it must not do, is invisible at the import site. Put it in the path and let a rule read it: `server/`, `worker/`, `*.client.ts`, or a `hot/` folder for code that runs every frame or tick.
+- The import rule forbids the wrong direction (browser code importing `server/`); a syntax rule bans the operation (allocation, blocking I/O, logging inside `hot/`).
+- Use the framework's own marker where it has one (server-only modules, a `server` folder the bundler refuses to ship) before inventing a suffix.
+- Only for a boundary whose violation has a cost (a leaked secret, a frozen screen, dropped frames), and only together with its rule: a suffix nobody checks becomes a wrong label.
+
 ## Detect
 | Symptom | Check | Likely cause -> fix |
 |---|---|---|
@@ -56,6 +72,8 @@ Atomic (one characteristic, one context) vs holistic (several together, e.g. lat
 | `manual:` check with no recent evidence | look for last-run record | rot -> run now, schedule |
 | CI check allowed to fail (continue-on-error, forced true exit) or skipped | grep workflow files | weakened gate -> fix cause, not the gate |
 | Architecture rule violated in repo despite documented | run the rule once | never enforced -> add check with ratchet |
+| Same correction in two reviews, or a `CLAUDE.md` line added after a repeat | search past PR comments and fix commits | rule lives in prose -> turn it into a check and delete the prose |
+| Heavy or privileged module loaded where it must not run | import graph from each entry point | boundary not visible in the path -> name it and add the import rule |
 | Check with many suppressions | count ignore/allowlist entries | rule too strict or dead -> triage |
 | Coverage high but tests lack assertions | assertion lint | gamed metric -> assertion rule |
 | Check passes on a deliberate violation | red-team on a branch | broken check -> fix |

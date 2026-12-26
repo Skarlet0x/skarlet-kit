@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ROUTES, matchSkills, reminder, matchReply, lastQuestion } from '../skill-router.mjs';
+import { ROUTES, matchSkills, reminder, matchReply, lastQuestion, matchDocument } from '../skill-router.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillsDir = path.resolve(here, '../../skills');
@@ -271,4 +271,28 @@ test('routes production, rollout, merge-loop, hashing and memory requests', () =
     ['should phone numbers be hashed or plain text?', 'security-gate'],
     ['this uses too much memory, what structure fits?', 'performance'],
   ]) assert.ok(matchSkills(prompt).includes(skill), `${prompt} -> ${matchSkills(prompt)}`);
+});
+
+test('requests that move money or bookings route to database-design', () => {
+  for (const p of ['add refunds to the shop', 'customers top up a prepaid balance', 'stop double-booking the court', 'build a ledger for payments']) assert.ok(matchSkills(p).includes('database-design'), p);
+  assert.ok(!matchSkills('balance the layout on both sides').includes('database-design'));
+});
+
+test('a request that points at a document is routed by the document', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'router-doc-'));
+  const project = path.join(root, 'app');
+  fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'docs', 'SPEC.md'), 'Users sign in with a password and get a token. An error is a JSON body.');
+  fs.writeFileSync(path.join(project, 'docs', 'plain.md'), 'The error text is short.');
+  fs.writeFileSync(path.join(project, 'README.md'), 'Users sign in with a password and get a token.');
+  fs.writeFileSync(path.join(root, 'outside.md'), 'Users sign in with a password and get a token.');
+  const go = (prompt) => matchDocument(prompt, project);
+  assert.deepEqual(go('Build what docs/SPEC.md describes.'), ['security-gate']);
+  assert.deepEqual(go('Build what docs/plain.md describes'), [], 'one word is chance');
+  assert.deepEqual(go('Fix the typo in README.md'), []);
+  assert.deepEqual(go('Build what ../outside.md describes'), []);
+  assert.deepEqual(go('Build what docs/missing.md describes'), []);
+  assert.deepEqual(matchDocument('Build what docs/SPEC.md describes.', undefined), []);
+  const out = execFileSync(process.execPath, [script], { input: JSON.stringify({ prompt: 'Build what docs/SPEC.md describes.', cwd: project }), encoding: 'utf8' });
+  assert.match(out, /skarlet-kit:security-gate/);
 });

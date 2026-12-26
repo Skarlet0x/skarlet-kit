@@ -35,7 +35,7 @@ export function handle(event) {
   }
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
     const file = input.file_path || input.notebook_path;
-    if (typeof file === 'string') recordEdit(sid, file, agent);
+    if (typeof file === 'string') recordEdit(sid, file, agent, event.cwd);
     return;
   }
   if (SHELLS.includes(tool) && typeof input.command === 'string' && TEST_COMMAND.test(input.command)) {

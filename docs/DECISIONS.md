@@ -20,6 +20,9 @@
 | D16 | 2026-12-23 | Accepted | Delivery, enforcement | Autonomous delivery: working agreement, review before push, merge gate with independent review, production topics raised unasked | Extends D3, D5; amends D14, D15 |
 | D17 | 2026-12-23 | Accepted | Testing | Tests that can fail: required journeys, planted faults, wider inputs, six more test patterns | Extends D14 |
 | D18 | 2026-12-23 | Accepted | CI | Pipelines fitted to the project and run on changes; no nightly runs by default | Amends D13, D16 |
+| D19 | 2026-12-23 | Accepted | Delivery, evidence | Whole-app benchmark; build the least that does all of it; a written specification is already agreed | Extends D15; amends D16 |
+| D20 | 2026-12-23 | Accepted | Delivery, review | A repeated mistake becomes a check; boundaries shown in paths; excuse comments are findings | Extends D14, D19 |
+| D21 | 2026-12-24 | Accepted | Delivery, review, evidence | A lighter path: one reviewer, must-fix or can-wait, no wait on a written specification | Amends D16, D19 |
 
 ## D1. Skills instead of a long CLAUDE.md
 
@@ -185,3 +188,74 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
 - **Checked (2026-12-23):** asked to plan CI for a small Android app without a web version, Sonnet proposed a nightly run in 2 of 2 tries with the old text and in 0 of 2 with the new one.
 - **Consequences:** a full-suite failure shows after the merge and is tied to one change, so it is fixed or reverted before the next one. Tests that fail only now and then are seen less often than with a daily run.
 - **Rejected:** the full suite on every pull request, because emulators and large browser suites break the ten-minute budget.
+
+## D19. Whole services as the test, and building less
+
+- **Context:** the small coding tasks in `bench/` could not show whether the kit helps with a complete service, or what kind of mistakes remain.
+- **Options:** more small tasks; judge real repositories by hand; complete services with hidden checks and a blind review (chosen).
+- **Outcome:** `bench/apps/` lets an agent repair a service with planted defects or build it from its description. Hidden checks score behaviour. A reviewer that does not know the arm lists bugs and design problems, and a second pass refutes what it can. `studio` is used to improve the kit. `teamnotes` was held out until its findings were seen on 2026-12-24; `halden` replaced it, and the tools print only counts for it.
+- **Measured (2026-12-23, Sonnet 5.5, builds only, two per service and arm):**
+
+| Arm | Bugs and design problems | High severity | Program lines | Cost | Minutes |
+|---|---|---|---|---|---|
+| No kit | 13 | 5 | 494 | $0.49 | 5 |
+| Kit before this change | 8 | 1 | 652 | $2.10 | 16 |
+| Second version | 7 | 2 | 726 | $2.94 | 19 |
+| Third version | 10 | 1 | 815 | $2.75 | 21 |
+| Fourth version | 11 | 2 | 646 | $1.65 | 9 |
+| Fifth version | 8 | 2 | 612 | $1.59 | 9 |
+
+  With repairs included (eight runs per arm), no kit left 28 problems, 13 of them high; the kit before this change 17 and 3. Nearly all runs passed the hidden checks in every arm, so those no longer separate the arms. One build of the earlier kit did not start, because the agent had made a setting mandatory that the specification does not name.
+- **What it changed in the kit:**
+  - The router reads a project document the request points at, because "build what this document describes" named no topic and no skill was loaded before the code was written.
+  - A written specification counts as agreed: no added restriction, no changed answer, and new settings have safe defaults.
+  - Build the least that does all of it. In the runs on `studio`, about two thirds of the bugs left with the kit were in parts nobody had asked for, such as limiter tables, lock files and backup schedules. Production topics are now raised instead of built unasked.
+  - The author tries to break the code before asking for a review, a bug finding names the failing input, and the second look covers risky fixes only.
+- **Checked on small tasks (Sonnet, `bench/run.mjs --outcome`):** building less costs nothing there: 33/33 basic and 36/42 deeper checks both before and after (18 runs per arm), at the same price. Both missed the same two checks in 6 of 6 runs, which led to two more patterns in `code-guide`. EH-02 (a dead service recorded like one bad item) moved its check from 0 of 6 to 5 of 5. CT-PY-01 and CT-JS-01 now also see a list held in a field: 2 of 5, and in the other three runs the hint fired and was not followed. On 1,709 files of other projects the new patterns fired three times.
+- **Judge repeatability:** the same four services reviewed twice gave 8 and 9 problems, at most one apart per service.
+- **Limits:** four builds per arm cannot tell the kit versions apart by problem count; only the gap to no kit and the drop in time and cost are large. The judge is a model. The proxy-address sentence in `security-gate` was added after the last run and is unmeasured. Opus results are in D21.
+- **Rejected:** a second full review after every fix (more cost, no measured gain); adopting large skill collections, because more instructions cost more without a measured benefit.
+
+## D20. A repeated mistake becomes a check
+
+- **Context:** in the small-task runs (D19) the hint about a slow duplicate check reached three agents that kept their code. An instruction can be set aside. Lauren Tan describes the same experience at about 3,000 pull requests a month: each failure mode she sees becomes a lint rule or a safer API.
+- **Decision:**
+  - The second time a mistake turns up in a project, the agent makes it impossible: by design if it can, else with a lint rule or test whose message says what to do instead.
+  - Code that may only run in one place, or must not do something, says so in its path, and a rule enforces it.
+  - A comment admitting that the proper fix was skipped is a review finding about the code.
+- **Why no hook for excuse comments:** the pattern matched nothing in 2,404 files of other projects, so a check on every edit would cost attention without a return.
+- **Rejected:** allowing only comments that carry a link (short reasons prevent wrong changes); formal verification by default (costly, and too rigid while a product is still changing); running checks only on the author's machine (the merge gate relies on CI).
+- **Limits:** the source is one engineer's experience. The effect of these rules has not been measured.
+
+## D21. A lighter path through review
+
+- **Context:** built with Opus 5.6, version eight of the kit cost four to five times as much as no kit and took four to six times as long, without fewer problems overall. Most of that came after the first review started: two reviewers, second looks, and fixes for findings that could have waited.
+- **Options:** keep the full path; drop the review; one review with a clear limit on what follows (chosen).
+- **Outcome:**
+  - `code-reviewer` runs once on the finished change and covers security. `security-auditor` joins only for a sensitive change too large for one reader, or when an audit is asked for.
+  - The report has two groups, "Must be fixed" and "Can wait". The author fixes the first with the smallest change and a test that failed before it, and names the second.
+  - With a written specification the agent gives a short overview and carries on. It waits only for an answer to an open choice that is costly to reverse.
+  - The test check ignores scratch scripts outside any repository.
+  - The login-limit advice in `security-gate` was itself a cause of findings: counts per account now live with the account, and an IPv6 visitor is counted by the first 64 bits.
+- **Measured (2026-12-24, builds only, blind review by Opus 5.5).** Problems are bugs and design problems, serious ones in brackets. "New" is version nine on `studio`, and version ten, which adds the login-limit correction, on `halden`.
+
+| Service, model | No kit | Version eight | New |
+|---|---|---|---|
+| `studio`, Opus 5.6 | 2 builds: 4 (0), $0.98, 4 min | 2 builds: 1 (0), $5.12, 18 min | 4 builds: 7 (1), $3.23, 16 min |
+| `teamnotes`, Opus 5.6 | 2 builds: 3 (0), $1.63, 7 min | 2 builds: 8 (0), $7.36, 42 min | not run |
+| `halden`, Opus 5.6, first review | 3 builds: 0 (0), $1.27, 6 min | 2 builds: 2 (0), $5.51, 25 min | 3 builds: 1 (1), $3.10, 18 min |
+| `halden`, Opus 5.6, second review | 0 (0) | 0 (0) | 1 (1) |
+| `studio`, Sonnet 5.5 | 1 build: 4 (1), $0.44, 3 min | 3 builds: 5 (0), $1.85, 12 min | 3 builds: 4 (1), $1.19, 10 min |
+| `teamnotes`, Sonnet 5.5 | 1 build: 4 (2), $0.49, 3 min | 3 builds: 10 (2), $1.58, 10 min | not run |
+| `halden`, Sonnet 5.5 | 3 builds: 8 (1), $0.70, 5 min | 2 builds: 1 (0), $1.77, 9 min | 3 builds: 2 (0), $1.20, 7 min |
+
+  Cost and minutes are averages per build. All builds passed every hidden check except on `teamnotes`: Opus 47 of 48 without the kit and 46 of 48 with version eight, Sonnet 70 of 72 with version eight.
+- **What this shows:**
+  - The new path costs 32 to 44% less than version eight. No loss of quality is visible, but the samples are too small to rule one out.
+  - With Sonnet 5.5, builds with the kit had fewer problems per build. Seven of the eight problems without it on `halden` came from a single build.
+  - With Opus 5.6, the kit showed no quality gain on services of this size, at about two and a half to three and a half times the price of no kit.
+- **Limits:**
+  - One to four builds per cell.
+  - The eight Opus builds of `halden` were reviewed twice by accident, because two runs shared a results file. The two serious problems were each reported by one review and missed by the other, so a difference of one or two problems means nothing. The runner now gives each run its own file, and the judge refuses repeated builds.
+  - The benchmark is a new, small, fully specified service. It does not cover changes to a large existing codebase, an unclear request, or a release.
+- **Rejected:** dropping the review, because its value on larger work is unmeasured; tuning further on `studio`, because the differences left are smaller than the noise.

@@ -17,7 +17,7 @@ Refs: P=`design-principles.md`, R=`red-flags.md`, C=`comments.md`, F=`refactorin
 8. Comments (C): select policy; run Detect table on changed lines; check every comment in scope of changed code still true.
 9. Dead weight: manifest vs imports, orphans, flags, duplicated logic, half-migration counts.
 10. Production signal: new behaviour has event field/span? Optimisation has equivalence test + before/after incl. memory? Complexity >10?
-11. Name out-of-lane items in one line (security -> security-auditor, shape -> architecture-reviewer).
+11. Name out-of-lane items in one line (an audit beyond this change -> security-auditor, shape -> architecture-reviewer).
 **Checks:** every finding has file:line, evidence, fix; separated "wrong" from "will hurt later".
 **Mistakes:** reviewing the diff story not code; style nits drowning W findings (fix: W first, cap N); recommending extraction for length; asserting a flag from one site when cross-module.
 **Done when:** report grouped W/H/N, scope read listed, "nothing significant" stated explicitly if so.

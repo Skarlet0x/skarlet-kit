@@ -36,9 +36,19 @@ export function recordStart(sessionId) {
   append(sessionId, 'ledger', { k: 'start', t: Date.now() });
 }
 
-export function recordEdit(sessionId, file, agentId) {
+// Walks up instead of asking git, because this runs after every edit.
+function inRepository(dir) {
+  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+    if (fs.existsSync(path.join(at, '.git'))) return true;
+    if (at === path.dirname(at)) return false;
+  }
+}
+
+export function recordEdit(sessionId, file, agentId, cwd) {
   const c = classify(file);
   if (c === 'other') return;
+  // Reason: a session working in a repository writes its throwaway scripts outside any; no test should cover those.
+  if (cwd && inRepository(cwd) && !inRepository(path.dirname(path.resolve(cwd, file)))) return;
   append(sessionId, 'ledger', { k: 'edit', f: file, c, a: agentId || null, t: Date.now() });
 }
 
