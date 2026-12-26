@@ -5,72 +5,47 @@ description: 'Web page quality beyond accessibility. Use for SEO, meta tags, sha
 
 # Web Standards
 
-Accessibility lives in `a11y-contrast`; deploy checks in `ship-gate`. This is the rest of what makes a web app good.
+Accessibility lives in `a11y-contrast`, deploy checks in `ship-gate`. Check the deployed site, not the dev server: most failures here are invisible in development.
 
-## Metadata — per route, not per app
+## Routing in production
 
-- **Unique `<title>` and meta description on every route.** Keep titles around 50-60 characters so they are not truncated in results. A single global title in `index.html` means every page of an SPA is identical to a crawler, which is the most common SEO failure in the category and invisible in development.
-- Open Graph and Twitter tags with an image that **actually resolves on the deployed domain**. Check the built site, not the local path, and confirm no build-platform default branding survived.
-- Canonical URLs set, especially where the same content is reachable at more than one path.
-- `robots.txt` and `sitemap.xml` present and correct. Private routes (`/admin`, `/auth`, password reset) disallowed. Production indexable; **staging is not** — a staging environment in the index competes with production and is hard to unwind.
-- Sitemap generated as a pre-build step rather than hand-maintained. A hand-edited sitemap is wrong within two releases.
-- `<html lang>` matches the content and switches with locale.
-- Favicon and app icons at all required sizes.
-
-## Is there anything in the HTML?
-
-**View source on the deployed page.** If the body is an empty `<div id="root">` and nothing else, every crawler that does not execute JavaScript sees a blank page — and that includes many social preview fetchers and most AI crawlers, whatever search engines manage.
-
-- For anything that needs to be found, pre-render or server-render the content. A client-only SPA is a legitimate choice for an app behind a login; it is the wrong choice for a marketing or content page.
-- Confirm what a crawler actually gets: fetch the URL with `curl` and read the response, rather than trusting the rendered browser view.
-- **Exactly one `<h1>` per page**, describing that page. Zero is as bad as three, and generated layouts produce both.
-- Heading levels descend without skipping — they are a document outline, not a type scale. Style with CSS, not by picking `<h4>` because it looks right.
-- **Structured data** (JSON-LD) for anything with a schema type — article, product, event, organization, FAQ. It is how rich results are generated, and it is a few lines.
-- Descriptive URLs over generated ids where the URL is user-visible.
-- Internal links to the pages that matter; a page reachable from nothing is invisible to a crawler.
-
-### AI crawlers
-- Decide deliberately whether AI crawlers may read the site, and express it in `robots.txt`. Blocking them by accident — often copied from a template — removes you from AI-assisted search results entirely.
-- Consider an `llms.txt` describing the site in plain text for model consumers.
-
-## Response size
-
-- **Compression on by default** (gzip or brotli) for HTML, CSS, JS and JSON. An uncompressed JSON response is often several times larger than it needs to be, and this is usually one line of server or CDN configuration.
-- Return the fields the client uses. A list endpoint returning full nested objects to render three columns is bandwidth and leaked data at once.
-- Check the deployed response headers rather than assuming the platform did it.
-
-## Routing failures that only appear in production
-
-- **Hard refresh on every route.** Client-side routing without a server rewrite gives a 404 on refresh — always found by a user, never by you.
-- Deep links and a URL opened in a fresh tab both work.
-- Back button behaves, including after a redirect.
-- Previously indexed URLs still resolve or redirect after a route rename. Check for broken inbound links.
+- Hard refresh and deep links work on every route; client-side routing without a server rewrite gives a 404.
+- Back works, including after a redirect. Renamed routes still resolve or redirect.
 - 404 and error routes are styled and offer a way back.
+
+## What a crawler gets
+
+- Fetch the URL with `curl` and read the response. An empty `<div id="root">` is a blank page to most AI crawlers and many social preview fetchers. Pre-render or server-render anything that must be found; a client-only SPA suits an app behind a login.
+- Unique `<title>` (50-60 characters) and meta description per route; one global title in `index.html` is the most common SEO failure.
+- Open Graph and Twitter image resolves on the deployed domain, and no build-platform default branding survives.
+- Exactly one `<h1>` per page; heading levels descend without skipping.
+- Canonical URLs where content has more than one path; JSON-LD for anything with a schema type; internal links to pages that matter.
+- Sitemap generated in the build. `robots.txt` disallows private routes (`/admin`, `/auth`, password reset). Production is indexable, staging is not.
+- Decide deliberately whether AI crawlers may read the site: a copied `robots.txt` template often blocks them by accident. Consider `llms.txt`.
+- `<html lang>` follows the locale; favicon and app icons at all required sizes.
 
 ## Core Web Vitals
 
-- **LCP**: the largest element is usually a hero image or heading — preload it, and do not lazy-load it. Lazy-loading the LCP image is a common self-inflicted regression.
-- **CLS**: explicit `width`/`height` or `aspect-ratio` on every image, video and embed. Reserve space for anything injected late — banners, ads, consent UI. A consent banner that pushes content down is a layout-shift failure and a UX one.
-- **INP**: keep long tasks off the main thread; debounce expensive handlers.
-- Fonts: preload the critical face and use `font-display: swap`, with a fallback stack whose metrics are close enough not to reflow.
+- **LCP**: preload the hero image or heading font, and never lazy-load the LCP image.
+- **CLS**: `width`/`height` or `aspect-ratio` on every image, video and embed; reserve space for banners, ads and consent UI.
+- **INP**: long tasks off the main thread; debounce expensive handlers.
+- Fonts: preload the critical face, `font-display: swap`, a fallback with close metrics.
 
-## Bundle and loading
+## Size and loading
 
-- Compare bundle size against the last release. An unexplained jump usually means a dependency got pulled into the main chunk.
-- Routes code-split; the initial bundle is not shipping the whole app.
-- Images compressed, served in a modern format, sized for their display size.
-- Test with a **cold cache on a throttled connection**, and on a real device — not on your machine with everything warm.
-- Degrade sanely when a third-party script is blocked. Ad blockers break analytics and sometimes take the page down with them.
+- Compression (gzip or brotli) for HTML, CSS, JS and JSON, confirmed in the deployed response headers.
+- Endpoints return the fields the client uses; full nested objects waste bandwidth and leak data.
+- Compare bundle size with the last release: a jump usually means a dependency entered the main chunk. Split code by route.
+- Images compressed, in a modern format, sized for display.
+- Test with a cold cache on a throttled connection and a real device.
 
 ## Resilience
 
-- Every fetch has a timeout and a defined failure behavior.
-- Loading, empty and error states for anything asynchronous the user can see. No infinite spinners.
-- Error boundaries catch render crashes and show a recoverable UI rather than a white screen.
-- Works in a private window — catches "it only works because my session was already warm".
-- **Console clean on the deployed site** — no errors, no failed requests, no CSP violations. A console full of red is both a bug you have not noticed and the most visible tell of an unfinished app.
+- Every fetch has a timeout and a defined failure; loading, empty and error states exist; error boundaries show a recoverable UI.
+- The page survives a blocked third-party script (ad blockers) and works in a private window.
+- The deployed console is clean: no errors, failed requests or CSP violations.
 - Dark and light both render correctly if both are supported.
 
 ## Review output
 
-Report by user impact: broken routing first, then Core Web Vitals with measured numbers, then metadata gaps. Every performance finding carries a number — a claim that something is slow without a measurement is not actionable.
+Broken routing first, then Core Web Vitals, then metadata gaps. Every performance finding carries a measured number.

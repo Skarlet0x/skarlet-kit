@@ -230,15 +230,27 @@ function checkMerge(words, cwd) {
   if (problem) block(`Blocked: this pull request is not ready to merge; ${problem}.\n\nRead the failing job or the review comment, fix the cause, push, and wait for every check. A check that never ran is not a pass.`);
 }
 
+// Whether the protected branch on the server has the review job, so every pull request is reviewed there.
+// Reason: read from the remote branch, because a workflow that only exists in this push has reviewed nothing yet.
+function reviewedOnServer(cwd) {
+  for (const branch of ['origin/HEAD', 'origin/main', 'origin/master']) {
+    try {
+      const names = git(['grep', '--full-name', '-l', '-E', '^[^#]*pr-review\\.mjs', branch, '--', ':/.github/workflows'], cwd).split('\n');
+      if (names.some((n) => n && /\bpull_request\b/.test(git(['show', n], cwd)))) return true;
+    } catch {}
+  }
+  return false;
+}
+
 function checkUnreviewedPush(event, cwd) {
   if (!enabled('REVIEW_GATE') || !event.session_id) return;
   const files = unreviewed(event.session_id, cwd);
-  if (!files.length) return;
+  if (!files.length || reviewedOnServer(cwd)) return;
   const names = files.slice(0, MAX_NAMED).map((f) => (f.startsWith(cwd) ? path.relative(cwd, f) : f));
   const more = files.length > MAX_NAMED ? ` and ${files.length - MAX_NAMED} more` : '';
   block(
     `Blocked: no review has looked at the code this session changed (${names.join(', ')}${more}).\n\n` +
-    `Every change gets an independent review before it leaves this machine. Run the skarlet-kit:code-reviewer agent on the change; ` +
+    `Every change gets one independent review, and this repository has no review job on its pull requests. Run the skarlet-kit:code-reviewer agent on the change; ` +
     `it covers security too, so add skarlet-kit:security-auditor only for a large change to sign-in, permissions, payments, personal data or uploads. ` +
     `Fix what must be fixed, run the tests again, then push. If you are a subagent that cannot start agents, hand the branch back unpushed.`
   );

@@ -19,6 +19,12 @@
       "description": "After each file edit, name the kit rule a changed line likely breaks (quadratic loops, blocking calls in async code, unbounded fan-out, weak tests) and link its reference.",
       "default": true
     },
+    "todo_lists": {
+      "type": "boolean",
+      "title": "To-do lists",
+      "description": "When a kind of work starts (a server, a route, sign-in, stored data, an upload, a job), show Claude once what it needs besides the feature: server-side checks, limits, logging, error tracking, monitoring, latency, memory, tests.",
+      "default": true
+    },
     "test_gate": {
       "type": "boolean",
       "title": "Test check before stopping",

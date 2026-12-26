@@ -1,6 +1,7 @@
 // The session's work record: which files were edited and which test runs happened, in order.
 // Used by test-gate (stop once when code changed after the last passing run) and git-guard (no untested push).
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, shellEdits } from './shell-edits.mjs';
@@ -55,6 +56,35 @@ export function recordEdit(sessionId, file, agentId, cwd) {
 export function recordTest(sessionId, command, ok, agentId, cwd) {
   const cmd = String(command);
   append(sessionId, 'ledger', { k: 'test', ok: !!ok, cmd: cmd.slice(0, 120), only: namedTests(cmd, cwd), a: agentId || null, t: Date.now() });
+  if (ok && cwd) recordContents(sessionId, namedTests(cmd, cwd), cwd);
+}
+
+const MAX_CONTENTS = 50;
+const MAX_CONTENT_BYTES = 1024 * 1024;
+
+function contentOf(file) {
+  try {
+    if (fs.statSync(file).size > MAX_CONTENT_BYTES) return null;
+    return createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16);
+  } catch {
+    return null;
+  }
+}
+
+// What the files this session changed held when a run passed. Reason: an agent that breaks its code to see a new test
+// fail, then puts it back, writes the files again; the time says "changed", the content says "tested".
+function recordContents(sessionId, only, cwd) {
+  const events = read(sessionId, 'ledger');
+  const start = firstStart(events);
+  const files = new Map(events.filter((e) => e.k === 'edit').map((e) => [key(e.f), e.f]));
+  if (start) for (const { file } of shellEdits(cwd, start, start)) if (classify(file) !== 'other') files.set(key(file), file);
+  const held = {};
+  for (const [k, f] of [...files].slice(-MAX_CONTENTS)) {
+    const content = contentOf(f);
+    if (content) held[k] = content;
+  }
+  // Reason: a file of its own, so that a long session fills this record and not the ledger the gates need.
+  append(sessionId, 'passed', { only, held });
 }
 
 const MAX_NAMED_TESTS = 20;
@@ -154,6 +184,11 @@ export function untested(sessionId, agentId, cwd, push = false) {
       open.set(key(file), file);
       lastEdit = Math.max(lastEdit, Math.round(mtime));
     }
+  }
+  const passed = open.size ? read(sessionId, 'passed') : [];
+  for (const [k, f] of open) {
+    const held = passed.findLast((p) => covers(p, f))?.held[k];
+    if (held && held === contentOf(f)) open.delete(k);
   }
   return open.size ? { files: [...open.values()], lastEdit, failedAfter } : null;
 }

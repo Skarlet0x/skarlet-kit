@@ -20,6 +20,7 @@ Do less work > do it fewer times (batch, cache) > do it in parallel > do it clos
 ## Queries and data access
 - Look at the actual plan with real row counts. Fix in order: N+1 -> missing/unusable index (function on column, type mismatch, leading wildcard) -> unbounded results -> selecting unneeded columns -> over-fetched joins -> locking.
 - **Pagination**: keyset over offset past a few thousand rows; stable order key; total counts are a separate (maybe approximate) query.
+- **PT-04** **A timeout on every call out.** Python `requests` has none, nor does a bare `fetch` in Node for a slow body: one silent server then holds every worker. Set connect and read limits from what the caller can wait, and keep the sum of retries inside that budget.
 - **PT-03** **Batch writes** (multi-row insert, upsert) over per-row: psycopg `executemany` (pipelined since 3.1) or `COPY`; Django `bulk_create`/`bulk_update` (they skip `save()` and signals); SQLAlchemy `session.execute(insert(Model), [dicts])`; Prisma `createMany`; keep transactions short; avoid hot-row contention.
 - **Materialised/derived data**: trade write work and staleness for cheap reads; decide which derived writes may be dropped or sampled vs must deliver (Kleppmann ch2 timelines case). Pays when read:write ratio is high and staleness tolerable.
 - Indexes: each costs writes, storage and planner choice; add only for observed filter/sort/join; verify the plan uses it and the p95 improves; drop unused.

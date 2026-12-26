@@ -17,6 +17,7 @@ Contract = any agreed format conveying dependencies: API, event payload, DB sche
 - Keep a list of live versions with removal dates; deprecation announced where new work looks (header on old docs, warning response header, lint rule); make the new path the default.
 - Count consumers of the old version from logs before removing; "done" = old path, config, keys, docs, jobs gone (`playbooks.md`).
 - Do not version by default for internal sync consumers deployed together.
+- Breaking: removing a field, narrowing a type, or making an optional field required.
 
 ## API design defaults
 - Resource names domain-based; one error shape with machine-readable code; clients branch on codes.

@@ -1,0 +1,182 @@
+# Fixes a red pull request without anybody present: read the failure, write a patch, test it, push it, and the gate runs
+# again. Three jobs, so that no job holds both a credential and code of the pull request that runs:
+#   edit   has the model's token, runs nothing from the pull request, cannot push
+#   verify runs the project's checks on the patch, has no secret
+#   push   has the deploy key, runs nothing from the pull request
+# Lines marked ADAPT depend on the project. Files: .github/scripts/{pr-fix,pr-integrity,pr-review,todo-lists}.mjs
+# Secrets: CLAUDE_CODE_OAUTH_TOKEN, and PR_FIX_KEY, the private half of a deploy key with write access.
+name: PR fix
+
+on:
+  # zizmor: ignore[dangerous-triggers] the file and scripts come from the default branch; only `verify` runs PR code
+  workflow_run:
+    workflows: [PR gate]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fix-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+env:
+  MAX_ROUNDS: 3
+  SHA: ${{ github.event.workflow_run.head_sha }}
+  BRANCH: ${{ github.event.workflow_run.head_branch }}
+  RUN: ${{ github.event.workflow_run.id }}
+  REPO: ${{ github.repository }}
+  DEFAULT: ${{ github.event.repository.default_branch }}
+
+jobs:
+  edit:
+    # Reason: never a fork, never the default branch, never Dependabot (its updates need a person or the author session).
+    if: >
+      github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch != github.event.repository.default_branch &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      go: ${{ steps.pr.outputs.go }}
+      stop: ${{ steps.pr.outputs.stop }}
+      sum: ${{ steps.sum.outputs.sum }}
+    steps:
+      - &checkout-gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: gate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Which pull request, and how many rounds so far
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          found="$(gh pr list -R "$REPO" --head "$BRANCH" --base "$DEFAULT" --state open --json author,number,headRefOid,isDraft,baseRefOid,isCrossRepository --jq '[.[] | select(.isDraft == false and .isCrossRepository == false and .author.login != "app/dependabot")][0] // empty | "\(.number) \(.headRefOid) \(.baseRefOid)"')"
+          read -r number head base <<< "$found" || true
+          if [ -z "$number" ] || [ "$head" != "$SHA" ]; then echo "No open pull request at this commit."; exit 0; fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          rounds="$(git -C pr log --format='%(trailers:key=PR-Fix-Round,valueonly)' "$base..$SHA" | grep -c '[0-9]' || true)"
+          echo "round=$((rounds + 1))" >> "$GITHUB_OUTPUT"
+          if [ "$rounds" -ge "$MAX_ROUNDS" ]; then echo "stop=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
+          gh run view "$RUN" -R "$REPO" --log-failed > failures.log || true
+          gh api --paginate "repos/$REPO/issues/$number/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- pr-review -->"))) | .body' > review.md
+      - if: steps.pr.outputs.go == 'true'
+        run: npm install --global @anthropic-ai/claude-code@2.1.357
+      - if: steps.pr.outputs.go == 'true'
+        name: Write the fix
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: node gate/.github/scripts/pr-fix.mjs edit --dir pr --failures failures.log --review review.md --out fix
+      - if: steps.pr.outputs.go == 'true'
+        id: sum
+        env:
+          ROUND: ${{ steps.pr.outputs.round }}
+        run: |
+          printf '\nPR-Fix-Round: %s\n' "$ROUND" >> fix/message.txt
+          rm -rf fix/input
+          echo "sum=$(cat fix/fix.patch fix/message.txt | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - if: always() && steps.pr.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fix
+          path: fix
+          retention-days: 7
+
+  verify:
+    needs: edit
+    if: needs.edit.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - &download-fix
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fix
+          path: ${{ runner.temp }}/fix
+      - run: git apply --index "$RUNNER_TEMP/fix/fix.patch"
+      # ADAPT: runtime, locked install and the `ci` command, as in the job `test` of the gate.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          # Reason: this job runs in the context of the default branch, whose caches its deployments may restore.
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run ci
+
+  push:
+    needs: [edit, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout-gate
+      # Reason: a push with the workflow's own token would start no check; one with a deploy key does.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: pr
+          ssh-key: ${{ secrets.PR_FIX_KEY }}
+      - *download-fix
+      - name: Push exactly what was written and tested
+        env:
+          SUM: ${{ needs.edit.outputs.sum }}
+          FIX: ${{ runner.temp }}/fix
+        run: |
+          test "$(cat "$FIX/fix.patch" "$FIX/message.txt" | sha256sum | cut -d ' ' -f 1)" = "$SUM"
+          node gate/.github/scripts/pr-fix.mjs check --patch "$FIX/fix.patch"
+          cd pr
+          git apply --index "$FIX/fix.patch"
+          git -c user.name=pr-fix -c user.email=pr-fix@users.noreply.github.com -c core.hooksPath=/dev/null commit -q -F "$FIX/message.txt"
+          # Reason: the lease only accepts the exact commit that was checked. A plain push would bring back a deleted
+          # branch, or commits that somebody has just taken out.
+          git push --force-with-lease="refs/heads/$BRANCH:$SHA" origin "HEAD:refs/heads/$BRANCH"
+
+  hand-over:
+    needs: [edit, verify, push]
+    if: always() && needs.edit.outputs.pr && (needs.edit.outputs.stop || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fix
+          path: fix
+      - name: Say what is left for a person
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.edit.outputs.pr }}
+          STOP: ${{ needs.edit.outputs.stop }}
+          VERIFY: ${{ needs.verify.result }}
+          PUSH: ${{ needs.push.result }}
+        run: |
+          {
+            echo '<!-- pr-fix -->'
+            echo '## The automatic fix stopped here'
+            if [ -n "$STOP" ]; then echo "Three rounds did not make the checks green, which points to a design problem or an open question."; fi
+            if [ "$VERIFY" = failure ]; then echo "A fix was written, but the project's checks fail with it, so it was not pushed."; fi
+            if [ "$PUSH" = failure ]; then echo "A tested fix could not be pushed: somebody pushed in the meantime, or the deploy key PR_FIX_KEY is missing or cannot write."; fi
+            if [ ! -f fix/fix.md ]; then echo "The run ended before there was an answer; its log has the reason."; fi
+            if [ -f fix/fix.md ]; then head -c 4000 fix/fix.md; fi
+          } > comment.md
+          gh pr comment "$PR" -R "$REPO" --body-file comment.md

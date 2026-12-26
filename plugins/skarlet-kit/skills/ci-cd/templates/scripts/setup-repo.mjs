@@ -106,6 +106,7 @@ function main() {
     console.log('- the ruleset affects everyone too: agree it with the team before --apply. Other rulesets stay; GitHub applies the strictest of all that match');
   } else console.log(`- repository settings: ${JSON.stringify(settings)}`);
   console.log(`- review token CLAUDE_CODE_OAUTH_TOKEN: ${secrets.includes('CLAUDE_CODE_OAUTH_TOKEN') ? 'set' : `MISSING. ${repo.isInOrganization ? 'Ask an admin for the organisation\'s own Claude credential; a personal token could be read by everyone who can push here' : 'Run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` and paste it there'}`}`);
+  if (fs.existsSync('.github/workflows/pr-fix.yml')) console.log(`- fixer key PR_FIX_KEY: ${secrets.includes('PR_FIX_KEY') ? 'set' : 'MISSING. A deploy key with write access: `ssh-keygen -t ed25519 -f pr-fix-key` (empty passphrase), `gh repo deploy-key add pr-fix-key.pub --allow-write --title pr-fix`, `gh secret set PR_FIX_KEY` with the content of pr-fix-key, then delete both files'}`);
   if (!apply) {
     console.log('Nothing changed. Run again with --apply to do this.');
     return;

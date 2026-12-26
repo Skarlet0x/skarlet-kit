@@ -25,9 +25,11 @@ export function decide(event) {
   const reason = [
     `skarlet-kit test check: code changed and no passing test run has covered it since (${names.join(', ')}${more}).`,
     open.failedAfter
-      ? `The last test run after these edits failed (${open.failedAfter}). Fix the code, not the test, then run it again.`
+      ? `The last test run after these edits failed (${open.failedAfter}). Fix the code, not the test, then run it again. If it failed on purpose or failed before your change too, run the tests that cover these files.`
       : 'Run the unit tests that cover these files now; the affected end-to-end flow runs before pushing (testing skill).',
     'If no test can cover this change (documentation, configuration, a spike the user asked for), say so and why in your reply instead. This check stops you once.',
+    // Reason: only the last message is sure to be read, and an answer to this check would take the place of the report.
+    'Then end with your complete report again, corrected where needed, not with an answer to this check.',
   ].join(' ');
   return { decision: 'block', reason };
 }

@@ -5,76 +5,45 @@ description: 'Accessibility audit and fixes for UI, with contrast computed by sc
 
 # Accessibility & Contrast
 
-Two findings from real audits shape this whole skill:
+Compute contrast with the script; an eyeballed review once flagged a token at 5.01:1 and missed three real failures. Audit the call sites as well as the component: a primitive that accepts `aria-label` does not supply one.
 
-1. **An eyeballed contrast review got it backwards** — it flagged a token that actually measured 5.01:1 (a comfortable pass) and missed three real failures entirely. Contrast is arithmetic. Do the arithmetic.
-2. **The primitive passes; the call site fails.** A design-system button implements focus rings correctly and accepts `aria-label` — it just doesn't supply one. Auditing the component tells you the ceiling, not the reality.
-
-## Contrast — compute it
-
-Use `scripts/contrast.mjs`. It self-validates before reporting anything: white on black must return exactly 21:1 and `#767676` on white ~4.54:1. If those two fail, every other number it prints is wrong, so fix the conversion before trusting output.
+## Contrast
 
 ```bash
-node scripts/contrast.mjs "#767676" "#ffffff"          # a pair
-node scripts/contrast.mjs --selftest                    # validate the converter
-node scripts/contrast.mjs --file src/index.css          # list the CSS variables, to check by pair
+node scripts/contrast.mjs "#767676" "#ffffff"              # a pair
+node scripts/contrast.mjs "#767676" "#ffffff" --alpha 0.6  # opacity modifier
+node scripts/contrast.mjs --file src/index.css             # list CSS variables, to check by pair
+node scripts/contrast.mjs --selftest                       # if this fails, trust no ratio it prints
 ```
 
-Thresholds: **4.5:1** body text · **3:1** large text (18.66px bold or 24px) and all non-text UI · **7:1** for AAA if you claim it.
+Thresholds: **4.5:1** body text; **3:1** large text (18.66px bold or 24px) and non-text UI; **7:1** for AAA if claimed. `--file` gives no verdict, since a ratio needs the pair that is actually rendered.
 
-`--file` lists; it does not pass or fail. Nothing can, automatically: a ratio needs a *pair*, and no scan of a stylesheet knows which foreground is rendered on which background. That is why this stays a skill and is not enforced by a hook the way commit-time secrets are — there is no verdict to compute without knowing the call site.
+What fails most, and a token-level audit cannot see:
+- **Opacity modifiers.** `text-muted-foreground/60` is in no CSS variable and lands near 2.5:1. Grep `/[0-9]0` suffixes on text utilities and compute each against its real background.
+- **Non-text contrast.** Borders, input outlines, dividers and focus rings need 3:1. Faint input borders are the most commonly missed failure, and a page scan may not flag them.
+- **Semantic colours used as text.** A `--destructive` red on a dark ground must meet 4.5:1.
 
-### The two things that actually fail
+## Names, roles, keyboard
 
-Neither is visible in a token-level audit, so both need per-call-site work:
-
-- **Opacity modifiers.** `text-muted-foreground/60` does not exist in your CSS variables — a scan of `:root` cannot see it — and it composites to roughly 2.5:1, well under half the requirement. Grep for `/[0-9]0` opacity suffixes on text utilities and compute each against its real background.
-- **Non-text contrast.** Borders, input outlines, dividers and focus rings need 3:1. Barely-visible input borders are the single most commonly missed failure in this entire category: a form whose field boundaries sit at 1.45:1 has no visible inputs for a low-vision user, and a page scan may not flag it.
-
-Also check semantic colors used *as text* — a `--destructive` red on a dark ground is text, and 3.64:1 fails the 4.5:1 bar it must meet.
-
-## Names and roles
-
-- Every icon-only button needs an accessible name. Grep the call sites: `size="icon"`, `<IconButton`, a lone `<svg>` inside a `<button>`. Lightbox close/next/previous and toolbar icons are the usual misses.
-- Every image has descriptive `alt`, or `alt=""` when decorative. The primitive cannot write it for you.
-- Every input has an associated `<label>` or `aria-label`.
-- Interactive elements are real `<button>` and `<a>`, never `<div onClick>`.
-- Custom widgets — drag handles, crop frames, sliders — need `role`, `tabIndex`, a label, and a real `onKeyDown`. A mouse-only drag is unusable without a pointer.
-
-### Fix shared components first
-An error component used in 66 places that lacks `role="alert"` and an id is 66 inaccessible forms. Fixing the component fixes all of them — this is the highest-leverage move in the category, so look for it before starting a call-site sweep.
-
-## Keyboard and focus
-
-- Full primary flow operable by keyboard alone; tab order logical; no traps.
-- Modals trap focus deliberately and restore it on close.
-- Focus indicators visible. `outline-none` is acceptable only when paired with `focus-visible:ring-*` or equivalent; bare removal is a failure.
-
-## Structure and motion
-
-- Sensible heading hierarchy; unique descriptive `<title>` per route.
-- `<html lang>` matches the content and switches with locale on multilingual sites.
-- Errors announced, not just colored red. Color is never the only carrier of meaning — error states, chart series, status badges.
-- `prefers-reduced-motion` respected for non-essential animation.
+- Fix shared components first: an error component used in 66 places without `role="alert"` and an id is 66 inaccessible forms.
+- Every icon-only button has an accessible name. Grep `size="icon"`, `<IconButton`, a lone `<svg>` in a `<button>`; lightbox and toolbar icons are the usual misses.
+- Images have descriptive `alt`, or `alt=""` when decorative; inputs have a `<label>` or `aria-label`; interactive elements are real `<button>` and `<a>`.
+- Drag handles, crop frames and sliders need `role`, `tabIndex`, a label and a working `onKeyDown`.
+- The primary flow works by keyboard alone, in logical order. Modals trap focus and restore it on close. `outline-none` only together with a visible `focus-visible:ring-*`.
+- One sensible heading hierarchy; a unique `<title>` per route; `<html lang>` follows the locale.
+- Errors are announced. Colour is never the only carrier of meaning (errors, status badges, chart series).
+- `prefers-reduced-motion` is respected for non-essential animation.
 
 ## Charts
 
-- Check charts in greyscale and under colour-vision-deficiency simulation; a colour-vision-safe palette alone is not enough, since thin lines and small points still blur together (Wilke ch19).
-- Data marks need 3:1 against the ground and labels 4.5:1 *(derived)*; use dark shades for text and lines, light shades for fills.
-- Give series a second cue (direct label, marker shape) so colour is never the only key. Detail in `design-preferences` → `references/charts.md`.
+Data marks 3:1 against the ground, labels 4.5:1, a second cue per series, and a check in greyscale and colour-vision simulation, because thin lines and small points blur even in a safe palette. Detail: `design-preferences` → `references/charts.md`.
 
-## Automated scan
+## Scan and report
 
-Run axe or Lighthouse per route, because a landing-page scan misses the rest. Spot-checking two components and finding them clean is not an accessibility pass. Automated tools catch perhaps a third of real issues, so treat a clean scan as the start of the manual pass rather than the end of the work.
-
-## Report format
+Run axe or Lighthouse on every route. Automated tools catch about a third of real issues, so a clean scan starts the manual pass.
 
 ```
 ACCESSIBILITY — <scope>
-
-FAIL  <file:line>  <rule>  <measured value vs required>
-WARN  <file:line>  <rule>  <why it matters>
+FAIL|WARN  <file:line>  <rule>  <measured ratio vs required, or why it matters>
 PASS  <n> checks · <m> routes scanned
 ```
-
-Every contrast finding carries its computed ratio and the required threshold. A finding without a number is an opinion.

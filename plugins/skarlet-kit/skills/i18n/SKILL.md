@@ -5,7 +5,7 @@ description: 'Internationalization and text handling. Use for translations, plur
 
 # Internationalization
 
-Retrofitting i18n is far more expensive than building with it, because the work is not translating strings — it is unpicking every place where language, formatting, and layout were assumed. Decide on day one whether an app will ever be multilingual, and if the answer is *maybe*, build for it.
+Retrofitting i18n costs far more than building with it. Decide on day one whether the app will ever be multilingual; if the answer is maybe, build for it.
 
 ## References
 
@@ -16,77 +16,52 @@ Retrofitting i18n is far more expensive than building with it, because the work 
 | Test strings for text code | `references/text-fixtures.md` |
 | Search indexing and analysers | `database-design` → `references/search.md` |
 
-## Keys
+## Keys and strings
 
-- **Name keys by meaning, not by content.** `common.nav.settings`, never `settings_label_1` and never the English string itself. A key named after its English text becomes a lie the moment the copy changes.
-- Namespace by feature, mirroring your `repo-structure` layout: `booking.form.submit`, `profile.errors.emailTaken`.
-- **One key per meaning, never per occurrence.** Reusing `common.save` in ten places is correct; the same word in two languages may translate differently by context, in which case the contexts genuinely differ and deserve separate keys.
-- Build sentences with interpolation, not by concatenating keys: word order differs between languages and the fragments become untranslatable. Use interpolation: `booking.confirmed` with `{date}` inside, not `"Booked on " + date`.
-- Keep the default-language file as the source of truth, and make a missing key **fail loudly in development** — a silent fallback to the key name ships untranslated UI that nobody notices until a user does.
+- Name keys by meaning, namespaced by feature: `booking.form.submit`, never the English text or `settings_label_1`.
+- One key per meaning, reused across occurrences; the same word in a different context gets its own key.
+- Build sentences with interpolation (`booking.confirmed` with `{date}`), never by concatenating fragments: word order differs.
+- The default-language file is the source of truth. A missing key fails loudly in development, since a silent fallback ships untranslated UI.
+- Also translate what is invisible on screen: `aria-label`, `alt`, `title`, toasts, validation messages, per-route `<title>` and meta description (`web-standards`).
 
-## The things that are not strings
+## Formatting
 
-This is where most i18n work actually is:
-
-- **Plurals are not "if n === 1".** Languages have up to six plural categories; some have none. Use the library's plural support (`Intl.PluralRules` underneath), never a hand-written ternary.
-- **Dates and times** via `Intl.DateTimeFormat`. Never hand-format, and never assume day/month order. Store UTC, render in the user's timezone.
-- **Numbers, currency and units** via `Intl.NumberFormat`. Decimal separators, grouping, and currency placement all vary — and currency is not a locale property: an app priced in EUR shows EUR to everyone, formatted per locale.
-- **Sorting** via `Intl.Collator`, not a byte-order sort, or names with accents land in the wrong place.
-- **Lists** via `Intl.ListFormat` rather than joining with commas.
+- Plurals through the library or `Intl.PluralRules`, never `n === 1`; languages have up to six categories.
+- Dates, numbers, sorting and lists through `Intl` (`DateTimeFormat`, `NumberFormat`, `Collator`, `ListFormat`). Store UTC, render in the user's timezone.
+- Currency is not a locale property: an app priced in EUR shows EUR to everyone, formatted per locale.
 
 ## Translate UI, not data
 
-The distinction that prevents the worst architectural mistake:
-
-- **UI chrome** — labels, buttons, errors, empty states — is translated, and lives in translation files.
-- **User-generated content** is data. It is stored as written, not translated, and ideally tagged with the language it was written in.
-- **Domain data with a fixed set of values** — categories, statuses, types — is stored as a stable key and translated for display. Storing the display string is how you end up with a database containing two languages' worth of status values and no way to query them.
-
-## Accessibility is part of this
-
-Anything read by assistive technology needs translating too, and it is routinely missed because it is invisible on screen:
-
-- `aria-label` on every icon-only control, routed through the translation layer — not a hardcoded English string sitting inside a translated app.
-- `alt` text, form validation messages, screen-reader-only text, and `title` attributes.
-- **`<html lang>` must match the rendered language and switch with the locale.** Screen readers choose pronunciation from it; a German page announced with English phonetics is unintelligible.
-- Per-route `<title>` and meta description translated — see `web-standards`.
+User content is stored as written, tagged with its language. Fixed domain values (categories, statuses) are stored as stable keys and translated for display; stored display strings leave two languages of status values that cannot be queried.
 
 ## Layout
 
-- Text expands. German and Finnish commonly run 30–50% longer than English; some languages are shorter. Do not size a container to fit the English string — fixed-width buttons and single-line labels are where this breaks first.
-- Test the longest language you support, not the shortest.
-- Uppercase and letter-spacing amplify expansion — relevant to the tracked-uppercase treatment in `design-preferences`.
-- RTL (Arabic, Hebrew) if in scope: use logical properties (`margin-inline-start`, not `margin-left`), set `dir` on the root, and mirror directional icons — a "next" chevron points the other way.
-- Fonts must cover the scripts you ship. A missing glyph renders as a box, and it will not be in the language you test in.
+- German and Finnish run 30–50% longer than English. Size no container to the English string, and render the longest supported language. Tracked uppercase (`design-preferences`) amplifies expansion.
+- RTL, if in scope: logical properties (`margin-inline-start`), `dir` on the root, mirrored directional icons.
+- Fonts cover every script you ship; a missing glyph renders as a box.
 
 ## Locale selection and routing
 
-- Detect from the user's preference first, then `Accept-Language`, then a default. Not from IP, because location is not language.
-- An explicit switcher, with the choice persisted, that survives a reload.
-- If SEO matters, locales get distinct URLs (`/de/...` or a subdomain) plus `hreflang` — a client-side-only switch leaves one indexable version.
-- Language names appear in their own language: "Deutsch", not "German".
+- Saved user preference, then `Accept-Language`, then a default; never IP, because location is not language.
+- An explicit switcher that persists across reloads, listing languages in their own name ("Deutsch").
+- `<html lang>` switches with the locale, because screen readers choose pronunciation from it.
+- If SEO matters, each locale has its own URL plus `hreflang`.
 
 ## Text handling
 
-Detail in `references/text-handling.md`; test strings in `references/text-fixtures.md`.
-
-- NFC on input at the boundary. NFKC only for derived keys (compare, dedupe, identifiers), because it loses distinctions in prose. Keep the as-typed value; the derived key is rebuildable.
-- Compare with case folding, not `toLowerCase()`/`lower()`, since casing is locale-dependent (test İ, I, ı, ß). Do not lowercase or title-case names.
-- Each text row has a BCP 47 `lang`: declared beats detected; mixed or unknown is `und`. Detection is unreliable on short strings (under about 30 characters).
-- Count in the right unit: graphemes for UI, bytes for DB limits, the provider's tokenizer for LLM budgets. `.length` and `split(" ")` are none of these.
+- NFC on input at the boundary. NFKC only for derived keys (compare, dedupe, identifiers), because it loses distinctions. Keep the as-typed value.
+- Compare with case folding, not `toLowerCase()`/`lower()` (test İ, I, ı, ß). Do not lowercase or title-case names.
+- Each text row has a BCP 47 `lang`: declared beats detected; mixed or unknown is `und`. Detection is unreliable under about 30 characters.
+- Count graphemes for UI, bytes for DB limits, the provider's tokenizer for LLM budgets; `.length` and `split(" ")` are none of these.
 - Regex on names and words uses `\p{L}` with the `u` flag; JS `\w` and `\b` are ASCII-only.
-- Definitions and aliases are language-neutral concept ids; equivalence is not decided by string similarity.
+- Definitions and aliases are language-neutral concept ids; string similarity does not decide equivalence.
 - DB collation matches the UI `Intl.Collator`, or sorted lists and keyset pagination disagree.
 - Relative dates ("tomorrow") resolve against an injected date and IANA zone, output ISO 8601 validated in code and echoed for confirmation.
-- Machine-translated strings are keyed by (source hash, locale, translator version), reviewed by a native speaker, and keep placeholders intact.
+- Machine translations are keyed by (source hash, locale, translator version), reviewed by a native speaker, and keep placeholders intact.
 - Mask PII after normalising and before text reaches logs, third-party models or shared indexes.
 
 ## Review checklist
 
-- No hardcoded user-visible strings — including `aria-label`, `alt`, `title`, toasts, and error messages.
-- No string concatenation building sentences.
-- Plurals, dates and numbers going through `Intl`.
-- `<html lang>` switching with the locale.
-- Every key present in every language file, and missing keys loud in development.
-- The longest-language layout actually rendered and checked.
-- User text normalised to NFC, compared by derived key, measured in the right unit, with `lang` recorded.
+- No hardcoded or concatenated user-visible strings, the invisible ones included.
+- Every key present in every language file.
+- The longest-language layout rendered and checked.
