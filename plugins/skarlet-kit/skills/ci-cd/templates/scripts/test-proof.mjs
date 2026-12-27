@@ -100,6 +100,8 @@ function reason(body) {
 function run(command, limit) {
   return new Promise((resolve) => {
     const from = Date.now();
+    // Boundary: the command is the fixed text after --run in the workflow, never text of the pull request.
+    // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
     const child = spawn(command, { shell: true, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
     let slow = false;
     const timer = setTimeout(() => {
