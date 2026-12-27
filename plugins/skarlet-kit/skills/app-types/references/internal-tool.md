@@ -19,7 +19,7 @@ Checked 2026-12-27; open the source before relying on a date, price, limit or la
 - Record for each action: who, on whose behalf, when, which object, before and after, reason, request id. Exports, reports with personal data and use of emergency accounts count as events too. [5]
 - The audit trail cannot be changed by the people it records: insert-only rights or a copy elsewhere. [5]
 - Bulk action: shows the number and a sample, says "all 4,312 matching" against "these 50 on the page", runs as a job, reports each failure.
-- Deleting is a soft delete with a retention time, and bulk deletes go in stages. Atlassian's 2022 script removed 883 customer sites in 23 minutes; restoring took up to 14 days. [6]
+- Where a deletion has to be undone, it is a soft delete with a retention time or a copy in an archive table, and bulk deletes go in stages. Atlassian's 2022 script removed 883 customer sites in 23 minutes; restoring took up to 14 days. [6]
 - An input that takes ids checks their type and shows the name they resolve to; that same script was given ids of the wrong kind and the interface accepted both. [6]
 - A tool that removes capacity or access refuses to go below a minimum and works slowly by default (AWS added both after its 2017 storage outage). [7]
 - Lists: page size set, "show all" capped, exact total switched off for big tables (check the query log: some frameworks count in two places), foreign keys as search fields instead of a drop-down with every row. [1]

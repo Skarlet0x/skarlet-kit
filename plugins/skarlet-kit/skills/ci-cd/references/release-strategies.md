@@ -19,7 +19,7 @@ Solo-dev default (derived): rolling or platform-managed atomic swap + feature fl
 
 ## Rolling
 **Use when:** stateless, backward-compatible with prior version for the overlap window. **Avoid when:** breaking API/schema change; long-lived connections that pin old version.
-**How:** max-surge/max-unavailable set explicitly; readiness probe must test dependencies actually needed to serve (not just "process up"); minReady/soak seconds so a crash-looping pod doesn't count as ready; drain connections with grace period > longest request.
+**How:** max-surge/max-unavailable set explicitly; readiness probe must test what this instance itself needs to serve, such as its warm-up and its own pool (not just "process up"; a shared store in the check takes every instance out at once); minReady/soak seconds so a crash-looping pod doesn't count as ready; drain connections with grace period > longest request.
 **Pitfalls:** both versions serve at once, so every shared interface (DB, queue messages, cache keys, API) must be N-1/N+1 compatible; readiness passes then fails 60s later (memory/warm-up); autoscaler fights surge.
 **Verify:** per-version error/latency split during the roll (tag telemetry with `release`); halt on divergence. **Rollback:** roll forward to prior artifact (minutes, not instant); keep prior image pinned and available.
 

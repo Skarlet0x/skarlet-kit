@@ -46,7 +46,7 @@ Unsigned software gets a frightening warning, silent removal, or outright refusa
 **Since 2024, EV no longer buys instant SmartScreen reputation** — EV-signed binaries go through the same reputation-building as OV. The old advice to "buy EV to skip the SmartScreen warning" is obsolete, and EV is roughly three times the price for a benefit that no longer exists in that form.
 
 ### Windows
-- **Azure Trusted Signing (Artifact Signing)** is the sensible default now: no hardware token, keys in a managed HSM, signs directly from CI, about $10/month for a small-volume tier. Generally available, restricted to businesses (and now self-employed individuals) in the US, Canada, EU and UK.
+- **Azure Trusted Signing (Artifact Signing)** is the sensible default now: no hardware token, keys in a managed HSM, signs directly from CI, about $10/month for a small-volume tier. Generally available, for public trust open to organizations in listed countries (US, Canada, EU, UK and some others) and to individuals only in the US and Canada (read 2026-12-27).
 - A traditional **OV certificate** (~$99/yr) if you are outside those regions or want a certificate you own outright — but budget for the hardware token and the resulting manual signing step.
 - Either way, **reputation accrues to the publisher identity over time and volume.** Early downloads of a brand-new identity will still see warnings; this is expected and it fades.
 - Timestamp every signature. Without a timestamp, everything you ever signed stops validating when the certificate expires.

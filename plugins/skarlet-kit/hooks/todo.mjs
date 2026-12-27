@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appFile, appsInRequest, appsInText } from './lib/app-types.mjs';
+import { appFile, appsInRequest, appsInText, buildsFromDocument } from './lib/app-types.mjs';
 import { append, read, readEvent, enabled, isMain } from './lib/state.mjs';
 import { namedDocuments } from './skill-router.mjs';
 import { LISTS, isProduct, kindsOf, render, withoutComments } from '../skills/ci-cd/templates/scripts/todo-lists.mjs';
@@ -23,23 +23,23 @@ const QUESTION = /^\s*(?:when|where)\b[^\n]*\?|^\s*(?:why|what|how|who|which|is|
 const MAX_REQUEST = 4000;
 const MAX_PROMPT = 40000;
 
-// The words of a request to make something, without pasted text and code; empty for anything else.
-function requestText(prompt) {
+// What the user typed, without pasted text and code; empty for a message the user did not write.
+function typed(prompt) {
   if (typeof prompt !== 'string' || NOT_TYPED.test(prompt)) return '';
-  const text = prompt.slice(0, MAX_PROMPT).replace(/<(pasted_content|system-reminder)\b[^>]*>[\s\S]*?(?:<\/\1[^>]*>|$)/g, ' ').replace(/```[\s\S]*?(?:```|$)/g, ' ').slice(0, MAX_REQUEST);
-  return MAKES.test(text) && !QUESTION.test(text) ? text : '';
+  return prompt.slice(0, MAX_PROMPT).replace(/<(pasted_content|system-reminder)\b[^>]{0,500}>[\s\S]*?(?:<\/\1[^>]*>|$)/g, ' ').replace(/```[\s\S]*?(?:```|$)/g, ' ').slice(0, MAX_REQUEST);
 }
 
 export function kindsInRequest(prompt) {
-  const text = requestText(prompt);
+  const text = typed(prompt);
+  if (!(MAKES.test(text) && !QUESTION.test(text)) && !appsInRequest(text).length) return [];
   return Object.keys(LISTS).filter((kind) => LISTS[kind].words.test(text));
 }
 
 export function appsFor(prompt, cwd) {
-  const text = requestText(prompt);
-  if (!text) return [];
+  const text = typed(prompt);
   const named = appsInRequest(text);
-  return named.length && named[0] !== 'any' ? named : [...appsInText(namedDocuments(prompt, cwd).join('\n')), ...named].slice(0, 1);
+  if ((named.length && named[0] !== 'any') || !(named.length || buildsFromDocument(text))) return named;
+  return [...appsInText(namedDocuments(prompt, cwd).join('\n')), ...named].slice(0, 1);
 }
 
 // Reason: "build what docs/PRODUCT.md describes" names no kind of work; the document does. One mention is chance.
@@ -100,9 +100,8 @@ export function handle(event) {
     append(sid, 'todo', { a: agent, k });
   }
   // Reason: what is left over belongs to the work, so it waits for the next edit and not for the next question.
-  if (isPrompt && !found.length && !apps.length) return '';
   // Reason: a list that cannot be noted as shown would come back with every edit.
-  const now = [...due].slice(0, MAX_LISTS).filter((k) => append(sid, 'todo', { a: agent, k, s: 1 }));
+  const now = (isPrompt && !found.length ? [] : [...due]).slice(0, MAX_LISTS).filter((k) => append(sid, 'todo', { a: agent, k, s: 1 }));
   const files = apps.filter((a) => !shown.has(`app:${a}`) && append(sid, 'todo', { a: agent, k: `app:${a}`, s: 1 })).map(appFile);
   const guide = files.length ? `Read before planning: ${files.map((f) => `"${f}"`).join(' and ')}. ${files[0].endsWith('SKILL.md') ? 'It names the file for each type of app; read the one that fits.' : 'It lists what this type of app needs at each stage, and which fix fits which problem.'}` : '';
   if (!now.length) return guide && `skarlet-kit: ${guide}`;

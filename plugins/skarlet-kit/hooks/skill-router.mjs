@@ -12,7 +12,7 @@ const PLUGIN = 'skarlet-kit';
 // Invariant: every directory under skills/ has exactly one entry here (test/skill-router.test.mjs enforces it).
 export const ROUTES = {
   'a11y-contrast': /\b(a11y|accessib\w*|wcag|contrast|screen ?reader|aria)\b/i,
-  'app-types': /\b(cheat-?sheets?|(app|launch|production|web ?site|shop) check-?lists?|saas|online shop|web ?shop|e-?commerce|market ?place|(booking|reservation) (app|site|system|platform)|landing page|browser extension|chrome extension|admin panel|back ?office|chat app|white ?board app|(write|traffic|load) (spikes?|peaks?|bursts?)|(spikes?|peaks?) (of|in) (traffic|writes?|load|requests)|slow (reads?|writes?)|flash sales?|over-?s(old|ell\w*)|(small|mobile|browser|web|multiplayer) game)\b/i,
+  'app-types': /\b(cheat-?sheets?|(app|launch|production|web ?site|shop) check-?lists?|(write|traffic|load) (spikes?|peaks?|bursts?)|(spikes?|peaks?) (of|in) (traffic|writes?|load|requests)|slow (database |db )?(reads?|writes?)(?! (from|to) the (serial|port|device|usb|disk))|flash sales?|over-?s(old|ell\w*))\b/i,
   'architecture-review': /\b(architect\w*|system design|service boundar\w*|microservice\w*|monolith|coupling|rfc|design doc|graceful shutdown|sigterm|signal handl\w*|liveness|readiness|startup probe|exit codes?|pid 1|connection pool\w*|load balanc\w*|auto-?scal\w*|scal(e|ing) (up|out|to|the)|hosting|host (it|this|the \w+)|cloud (setup|infra\w*|provider|run|architecture)|(aws|gcp|azure|hetzner|cdn)|spending cap|go(ing)? live|make it live|infrastructure)\b/i,
   'build-performance': /\b(slow (build|compile)|compile time|cmake|ninja|ccache|sccache|build (is )?slow|tsc .*slow)\b/i,
   'ci-cd': /\b(ci|cd|ci\/cd|pipeline\w*|github actions?|workflows?|ruleset\w*|branch protection|required checks?|status checks?|merge protections?|branch protections?|actionlint|deploy pipeline|staging|roll-?outs?|canary|blue-?green|merge gate|green (gates?|checks?)|(review|fix)[ -](and[ -])?(fix|push|merge) loop|docker\w*|podman|containeri[sz]\w*|dev ?containers?|container images?)\b/i,
@@ -56,7 +56,7 @@ const NOT_TYPED = /^\s*(?:\[(?:Request interrupted|SYSTEM NOTIFICATION)|<(?:task
 function typedText(prompt) {
   if (NOT_TYPED.test(prompt)) return '';
   return prompt
-    .replace(/<(pasted_content|system-reminder|task-notification|agent-message)\b[^>]*>[\s\S]*?(?:<\/\1[^>]*>|$)/g, ' ')
+    .replace(/<(pasted_content|system-reminder|task-notification|agent-message)\b[^>]{0,500}>[\s\S]*?(?:<\/\1[^>]*>|$)/g, ' ')
     .replace(/```[\s\S]*?(?:```|$)/g, ' ');
 }
 

@@ -141,6 +141,19 @@ test('a request that starts an app names the file for that type; work inside an 
     'Plan an admin panel': ['internal-tool'],
     'Build a dashboard for my sales': ['data-reporting'],
     'Create a python package for dates': ['library'],
+    'Build a web app and a mobile app for runners': ['web-app', 'mobile-app'],
+    'I want a web app where users can log workouts': ['web-app'],
+    'I need a website for my bakery': ['content-site'],
+    'Implement a REST API for invoices': ['api-service'],
+    'Implement a CLI for backups': ['command-line'],
+    'What I want: build a web app for notes': ['web-app'],
+    'Is it possible to build a web app for invoices?': ['web-app'],
+    'How about we build a mobile app for plants': ['mobile-app'],
+    'Prototype a mobile app': ['mobile-app'],
+    'Generate a landing page for a yoga studio': ['content-site'],
+    'New project: expense tracker web app': ['web-app'],
+    "I'd like to build an app that tracks my plants": ['any'],
+    'I want you to build a web app for notes': ['web-app'],
     'Create a button in the shop': [],
     'Create a button for the shop': [],
     'Add a chat to the website': [],
@@ -149,8 +162,33 @@ test('a request that starts an app names the file for that type; work inside an 
     'Write a library function': [],
     'Why build an app?': [],
     '<task-notification>Build a game</task-notification>': [],
+    'Add an entry to docs/DECISIONS.md': [],
+    'Add a row to the hooks table in docs/ARCHITECTURE.md': [],
+    'Write a test for the router as docs/ARCHITECTURE.md describes': [],
+    'Add pagination to the list, see docs/SOURCES.md': [],
+    'the app crashes when I create a blog': [],
+    'After I create a game, the web app freezes': [],
+    'I tried to create a website with it and got error 500': [],
+    'Users cannot create shops': [],
+    'Please create an issue about the web app being slow': [],
+    'Create a branch and update the website': [],
+    'Make sure the web app still works': [],
+    'make website faster': [],
+    'Write a blog post about caching': [],
+    'Write API tests': [],
+    'Create an API handler': [],
+    'Create a shop page': [],
+    'Create a dashboard widget': [],
+    'Create a chatbot button': [],
+    'I need an app icon': [],
+    'build the app': [],
+    'run build and start the app': [],
+    'Create a game loop': [],
+    'How do I create a website?': [],
   };
-  for (const [prompt, apps] of Object.entries(cases)) assert.deepEqual(appsFor(prompt), apps, prompt);
+  // Reason: the kit's own documents mention apps often, so a request that only names one of them must stay quiet.
+  const repo = path.join(HERE, '../../../..');
+  for (const [prompt, apps] of Object.entries(cases)) assert.deepEqual(appsFor(prompt, repo), apps, prompt);
 });
 
 test('every app type has a file with a checklist and a cheat sheet, and the index names it', () => {
@@ -178,6 +216,8 @@ test('the hook names the app file once, before the lists, also when no list fits
     assert.ok(shop.indexOf('shop-booking.md') > 0 && shop.indexOf('shop-booking.md') < shop.indexOf('(payment)'));
     assert.equal(ask('a', 'Build an online shop with a checkout'), null);
     assert.match(ask('b', 'Make a card game').additionalContext, /game\.md/);
+    ask('d', 'Build an online shop with login, uploads, payments, email, a cron job, a database, search and an admin screen');
+    assert.equal(ask('d', 'Make a card game').additionalContext.includes('to-do list'), false, 'left-over lists wait for the next edit');
     fs.writeFileSync(path.join(data, 'SPEC.md'), 'The landing page has a hero. The landing page loads fast.');
     assert.match(ask('c', 'Build what SPEC.md describes').additionalContext, /content-site\.md/);
   } finally {
@@ -186,13 +226,20 @@ test('the hook names the app file once, before the lists, also when no list fits
 });
 
 test('app recognition stays fast on hostile text', () => {
-  for (const s of ['a', ' ', 'build ', 'app ', 'create a web ', 'for the ', 'games', 'real-time ']) {
+  for (const s of ['a', ' ', 'build ', 'app ', 'create a web ', 'for the ', 'games', 'real-time ', 'I want ', 'please ', 'a, a ']) {
     const text = `build ${s.repeat(400000 / s.length)}`;
     const start = performance.now();
     appsInRequest(text);
     appsInText(text.slice(0, 200000));
     assert.ok(performance.now() - start < 1000, `${JSON.stringify(s)} ${performance.now() - start}`);
   }
+});
+
+test('a pasted text with unclosed tags does not slow the prompt down', () => {
+  const start = performance.now();
+  appsFor('<pasted_content '.repeat(30000), HERE);
+  kindsInRequest('<pasted_content '.repeat(30000));
+  assert.ok(performance.now() - start < 2000, `${performance.now() - start}`);
 });
 
 function hook(data, event) {
