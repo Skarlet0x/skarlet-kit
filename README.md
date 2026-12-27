@@ -94,7 +94,7 @@ Seven hooks. All are on by default. These parts turn off with a plugin option (`
 
 `code-guide`, after each Edit, Write or MultiEdit, and after a `git commit` for code that scripts or `sed` wrote, reads the changed lines and cites the rule a line likely breaks, by ID and reference path: a membership test on a list inside a loop, `pop(0)` on a list, `iterrows`, a blocking call inside an async function, an `await` per item, uncapped `Promise.all` or `asyncio.gather` fan-out, a fire-and-forget task, a query or request per item, a swallowed exception, a weak or float-exact assertion, a fixed sleep or a real host in a test, and about sixty more across Python, JavaScript/TypeScript, Rust, Kotlin, C and C++. When the project has ruff or oxlint installed, their matching rules are added. At most three notes per edit, each once per rule and file per session; lines marked `noqa`, `eslint-disable` or `NOLINT` are skipped. It never blocks: the note asks Claude to read the rule and apply it where the input can grow.
 
-`todo`, on a request to build something (or the document it names) and after each edit, recognises the kind of work that starts (a server, a route, sign-in, stored data, a screen, an upload, a payment, a job and ten more) and shows its to-do list once: server-side validation, limits, logging, error tracking, monitoring and alerts, audits, latency, memory and the tests they need. The reviewers get the same lists and check the change against them. Read them with `node plugins/skarlet-kit/skills/ci-cd/templates/scripts/todo-lists.mjs <kind>`; option `todo_lists`.
+`todo`, on a request to build something (or the document it names) and after each edit, recognises the kind of work that starts (a server, a route, sign-in, stored data, a screen, an upload, a payment, a job and ten more) and shows its to-do list once: server-side validation, limits, logging, error tracking, monitoring and alerts, audits, latency, memory and the tests they need. The reviewers get the same lists and check the change against them. Read them with `node plugins/skarlet-kit/skills/ci-cd/templates/scripts/todo-lists.mjs <kind>`; option `todo_lists`. A request that starts an app also names the file for that type of app from the `app-types` skill: its checklist and its cheat sheet from problem to solution.
 
 `work-ledger` records each code and test edit and each test run. `test-gate`, when Claude or a subagent finishes, stops it once if code changed that no passing run has covered since, and asks for the tests or a stated reason none apply; the second attempt to stop passes.
 
@@ -145,6 +145,7 @@ The service-role JWT check decodes the payload rather than matching the literal 
 ### Design & architecture
 | Skill | Fires when |
 |---|---|
+| `app-types` | starting or checking an app of one of 14 types; slow reads, write spikes, traffic peaks |
 | `architecture-review` | system design, service boundaries, API contracts, scaling |
 | `repo-structure` | new repo, "where does this file go", reorganizing |
 

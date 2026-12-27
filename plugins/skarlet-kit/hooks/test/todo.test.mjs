@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LISTS, isProduct, kindsInDiff, kindsOf, render } from '../../skills/ci-cd/templates/scripts/todo-lists.mjs';
 import { readable, reviewPrompt } from '../../skills/ci-cd/templates/scripts/pr-review.mjs';
-import { kindsInDocument, kindsInRequest } from '../todo.mjs';
+import { APPS, appFile, appsInRequest, appsInText } from '../lib/app-types.mjs';
+import { appsFor, kindsInDocument, kindsInRequest } from '../todo.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOOK = path.join(HERE, '../todo.mjs');
@@ -120,6 +121,77 @@ test('no line of code can pose as the header of another file', () => {
     const diff = `diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -0,0 +1,2 @@\n+// n${end}diff --git a/package-lock.json b/package-lock.json\n+app.post('/wipe', wipe);\n`;
     assert.deepEqual(kindsInDiff(diff), ['endpoint']);
     assert.match(readable(diff).text, /wipe\);/);
+  }
+});
+
+test('a request that starts an app names the file for that type; work inside an app does not', () => {
+  const cases = {
+    'Build me a web app for booking rooms': ['shop-booking', 'web-app'],
+    'Build an online shop for tea': ['shop-booking'],
+    'Make a landing page for my bakery': ['content-site'],
+    'Build an app that tracks my plants': ['any'],
+    'Write a small CLI that renames photos': ['command-line'],
+    'Make a game with cards': ['game'],
+    'Build a chrome extension to block ads': ['browser-extension'],
+    'Create a chat app': ['live-app'],
+    'Build an AI assistant for our manuals': ['ai-app'],
+    'Build an Android app for a shopping list': ['mobile-app'],
+    'Create a desktop app to sort photos': ['desktop-app'],
+    'Create a REST API for invoices': ['api-service'],
+    'Plan an admin panel': ['internal-tool'],
+    'Build a dashboard for my sales': ['data-reporting'],
+    'Create a python package for dates': ['library'],
+    'Create a button in the shop': [],
+    'Create a button for the shop': [],
+    'Add a chat to the website': [],
+    'Make the website dark': [],
+    'Create an API route for notes': [],
+    'Write a library function': [],
+    'Why build an app?': [],
+    '<task-notification>Build a game</task-notification>': [],
+  };
+  for (const [prompt, apps] of Object.entries(cases)) assert.deepEqual(appsFor(prompt), apps, prompt);
+});
+
+test('every app type has a file with a checklist and a cheat sheet, and the index names it', () => {
+  const dir = path.join(HERE, '../../skills/app-types');
+  const index = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'references')).sort(), Object.keys(APPS).map((a) => `${a}.md`).sort());
+  for (const app of Object.keys(APPS)) {
+    const text = fs.readFileSync(appFile(app), 'utf8');
+    assert.match(index, new RegExp(`references/${app}\\.md`));
+    assert.match(text, /^## Checklist/m, app);
+    const rows = text.split(/^## Detect/m)[1].split(/\r?\n/).filter((l) => l.startsWith('| ')).slice(1);
+    assert.ok(rows.length >= 12, `${app}: ${rows.length} rows`);
+    for (const row of rows) assert.equal(row.split(/(?<!\\)\|/).length, 7, `${app}: ${row.slice(0, 60)}`);
+    const sources = new Set([...text.matchAll(/^(\d+)\. /gm)].map((m) => m[1]));
+    for (const [, n] of text.split(/^## Sources/m)[0].matchAll(/\[(\d+)\]/g)) assert.ok(sources.has(n), `${app}: source ${n}`);
+  }
+  assert.ok(fs.existsSync(appFile('any')));
+});
+
+test('the hook names the app file once, before the lists, also when no list fits and from a document', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-'));
+  const ask = (session_id, prompt) => hook(data, { session_id, hook_event_name: 'UserPromptSubmit', cwd: data, prompt });
+  try {
+    const shop = ask('a', 'Build an online shop with a checkout').additionalContext;
+    assert.ok(shop.indexOf('shop-booking.md') > 0 && shop.indexOf('shop-booking.md') < shop.indexOf('(payment)'));
+    assert.equal(ask('a', 'Build an online shop with a checkout'), null);
+    assert.match(ask('b', 'Make a card game').additionalContext, /game\.md/);
+    fs.writeFileSync(path.join(data, 'SPEC.md'), 'The landing page has a hero. The landing page loads fast.');
+    assert.match(ask('c', 'Build what SPEC.md describes').additionalContext, /content-site\.md/);
+  } finally {
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
+
+test('app recognition stays fast on hostile text', () => {
+  for (const s of ['a', ' ', 'build ', 'app ', 'create a web ', 'for the ', 'games', 'real-time ']) {
+    const text = `build ${s.repeat(400000 / s.length)}`;
+    const start = performance.now();
+    appsInRequest(text);
+    appsInText(text.slice(0, 200000));
+    assert.ok(performance.now() - start < 1000, `${JSON.stringify(s)} ${performance.now() - start}`);
   }
 });
 

@@ -27,6 +27,7 @@
 | D23 | 2026-12-25 | Accepted | CI, review | Tests are proven, risky changes attacked, red rounds fixed automatically; one review per change | Amends D16, D21 |
 | D24 | 2026-12-25 | Accepted | Security | Security rules cited while code is written | Extends D14 |
 | D25 | 2026-12-26 | Accepted | Delivery, review | A to-do list for each kind of work, shown when it starts and checked in review | Extends D16, D22 |
+| D26 | 2026-12-27 | Accepted | Skill content, triggering | A checklist and a problem-to-solution table for each type of app | Extends D25 |
 
 ## D1. Skills instead of a long CLAUDE.md
 
@@ -306,7 +307,7 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
   - The security job also scans the change for known insecure patterns.
 - **Consequences:** one more secret, a deploy key, because a push with the workflow's own token starts no checks. Three rounds cost up to three reviews and three fixes. A person still merges.
 - **Rejected:** a personal access token (reaches every repository of its owner); blocking on every unnoticed fault (equivalent faults would block sound changes); a fixer that runs the tests itself (it would run code of the pull request beside a token).
-- **Checked:** the scripts have unit tests, and on a local repository with a planted missing owner check the reviewers found it, the attacker joined, and the fixer closed it with tests that pass. **Not checked:** the workflows on GitHub, the push with a deploy key starting a new round, and the scanner container. The install steps in `pr-loop.md` prove them on throwaway pull requests.
+- **Checked:** the scripts have unit tests, and on a local repository with a planted missing owner check the reviewers found it, the attacker joined, and the fixer closed it with tests that pass. On GitHub, the `test` and `security` jobs ran and passed in a private trial repository (2026-12-26); the first run showed the scanner refusing `test-proof.mjs` itself, whose shell call is now marked as reviewed. **Not checked:** `integrity`, `proof`, `review` and the fixer on GitHub, and the push with a deploy key starting a new round. The install steps in `pr-loop.md` prove them on throwaway pull requests.
 
 ## D24. Security rules while writing
 
@@ -330,3 +331,12 @@ Skill for judgement, agent for a review pass, hook for a mechanical verdict. Sup
 | lists, final version | 21.3 | 10.0 | 0 | 0.7 | $1.54 |
 
   Averages per build; one line did not apply. The first version came too late (the request only named a document), stood against the rule to build nothing unasked, and allowed silent gaps. All final builds passed every hidden check, and the blind review found one bug in three builds against two before. The code grew by about a third. **Limits:** one app and one model, measured with the same lists the agents were given; three builds do not show an effect on bugs. An independent review afterwards found five defects, each now a test: a carriage return in a pull request could hide code from the lists and from the printed diff, lockfiles counted as code, one slow pattern, lists repeated when state could not be written, and left-over lists answering an unrelated question. Lists also return after a compaction, which drops them from the context.
+
+## D26. A checklist and a cheat sheet for each type of app
+
+- **Context:** the lists of D25 follow the kind of work, such as a route or an upload. What belongs to a whole type of app (the withdrawal function of a shop, the store rules of a phone app, the 30-second life of an extension's worker) had no place, and neither had the way from a problem to its fix, such as slow reads or write spikes.
+- **Options:** more lines in the lists of D25; a table inside `architecture-review`; one file per type of app in a skill of its own (chosen).
+- **Outcome:** `app-types` holds 14 files, each with a checklist by stage and a table: problem, what to look at first, solutions from cheapest to dearest, and when the usual answer is wrong. Its index adds one table for load and speed that fits every server. The `todo` hook names the file when a request, or the document it points at, starts such an app; `skill-router` names the skill for problems such as write spikes.
+- **Consequences:** laws, store rules, prices and versions in these files age. Each file states the day it was checked and links the page, and the reader is told to open it first. One more skill description loads in every session.
+- **Rejected:** showing the checklists in the hook itself: a file is about 2,500 tokens, and the request often turns out smaller than its words. Naming the file on edits: code shows the kind of work, not the type of app.
+- **Checked:** the sources were read for the kit on 2026-12-27, and two reviewers who had not written the files compared the riskiest claims with the original pages and judged the order of the solutions. They found more than 50 points, mostly missing conditions and advice that is unsafe when followed literally, and these were corrected. Tests cover recognition with matching and quiet cases, the shape of each table and that each source number exists. **Not measured:** whether apps built with the files turn out better.

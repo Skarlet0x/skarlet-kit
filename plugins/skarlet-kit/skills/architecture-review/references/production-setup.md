@@ -62,7 +62,7 @@ Add a layer only for a measured need, and decide how it is invalidated before it
 | Layer | Put there | Rule |
 |---|---|---|
 | Browser and CDN, static files | hashed file names | one year, `immutable`; the HTML itself `no-cache` |
-| CDN, public pages and API | the same answer for everyone | short `s-maxage` with `stale-while-revalidate`; purge on publish |
+| CDN, public pages and API | the same answer for everyone | short lifetime at the CDN (its own setting or cache header, or `max-age`) with `stale-while-revalidate`; purge on publish. Not together with `s-maxage`: several CDNs then refuse to serve stale |
 | Shared store | expensive results several instances need | maximum size, expiry with jitter, key holds tenant, version and permissions, one refill at a time |
 | In process | small, hot, rarely changing | maximum size; accept that instances differ |
 | Database | indexes and materialised views | before any cache |
