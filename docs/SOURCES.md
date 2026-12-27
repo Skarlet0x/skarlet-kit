@@ -93,6 +93,7 @@ To add a source, cite it in the skill that uses it and add a row here.
 | PEPs 649, 654, 678, 686, 695, 742, 758, 765; NumPy NEP 50; Rust 1.81 release notes; C23 `<stdckdint.h>` and `[[nodiscard]]`; typescript-eslint rule pages; mypy configuration docs; TSConfig reference | `maintainability-review` → `error-handling.md`, `type-driven-design.md`, `language-traps.md` |
 | Python `gc` module docs and What's New in Python 3.14; Node.js CLI docs and "Understanding and tuning memory"; MDN `using`; TypeScript 5.2 release notes; glibc Memory Allocation Tunables; Clang AddressSanitizer docs; SEI CERT C (MEM rules); *The Rust Programming Language* ch15 and `std::mem::forget` | `performance` → `references/memory-and-gc.md` |
 | Claude Code hooks reference and plugins reference (`userConfig`); `claude plugin eval` help; ruff and oxlint rule pages; pandas user guide ("Scaling to large datasets", "Enhancing performance") and 3.0 release notes; NumPy `vectorize`, ufunc `out=` and the 2.0 migration guide; Python `functools`, `itertools`, logging HOWTO and the programming FAQ on caching method calls; httpx and aiohttp client docs; Django, SQLAlchemy and Prisma relation-loading docs; psycopg 3 docs; cppreference (`std::endl`, `vector::reserve`); C++ Core Guidelines F.16 | `hooks/code-guide.mjs` and the rules it cites in `performance`, `concurrency`, `database-design`, `testing` |
+| Platform documentation, store rules, EU law texts and engineering reports, read on 2026-12-27 and listed at the end of each file | `app-types` |
 
 ## Research
 

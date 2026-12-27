@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // UserPromptSubmit, PostToolUse for Edit, Write and MultiEdit, and SessionStart after a compaction: shows the to-do list for the kind of work that starts
 // (a route, sign-in, an upload, a job), so that what nobody asked for by name is still done. The lists are in
-// skills/ci-cd/templates/scripts/todo-lists.mjs. Each list once per session and agent, and again after a compaction; the reviewer gets them again.
+// skills/ci-cd/templates/scripts/todo-lists.mjs. A request that starts an app also gets the file for that type of app. Each list once per session and agent, and again after a compaction; the reviewer gets them again.
 // Reason: never fail a prompt or a tool call; any error ends silently with exit 0.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appFile, appsInRequest, appsInText, buildsFromDocument } from './lib/app-types.mjs';
 import { append, read, readEvent, enabled, isMain } from './lib/state.mjs';
 import { namedDocuments } from './skill-router.mjs';
 import { LISTS, isProduct, kindsOf, render, withoutComments } from '../skills/ci-cd/templates/scripts/todo-lists.mjs';
@@ -22,11 +23,23 @@ const QUESTION = /^\s*(?:when|where)\b[^\n]*\?|^\s*(?:why|what|how|who|which|is|
 const MAX_REQUEST = 4000;
 const MAX_PROMPT = 40000;
 
+// What the user typed, without pasted text and code; empty for a message the user did not write.
+function typed(prompt) {
+  if (typeof prompt !== 'string' || NOT_TYPED.test(prompt)) return '';
+  return prompt.slice(0, MAX_PROMPT).replace(/<(pasted_content|system-reminder)\b[^>]{0,500}>[\s\S]*?(?:<\/\1[^>]*>|$)/g, ' ').replace(/```[\s\S]*?(?:```|$)/g, ' ').slice(0, MAX_REQUEST);
+}
+
 export function kindsInRequest(prompt) {
-  if (typeof prompt !== 'string' || NOT_TYPED.test(prompt)) return [];
-  const text = prompt.slice(0, MAX_PROMPT).replace(/<(pasted_content|system-reminder)\b[^>]*>[\s\S]*?(?:<\/\1[^>]*>|$)/g, ' ').replace(/```[\s\S]*?(?:```|$)/g, ' ').slice(0, MAX_REQUEST);
-  if (!MAKES.test(text) || QUESTION.test(text)) return [];
+  const text = typed(prompt);
+  if (!(MAKES.test(text) && !QUESTION.test(text)) && !appsInRequest(text).length) return [];
   return Object.keys(LISTS).filter((kind) => LISTS[kind].words.test(text));
+}
+
+export function appsFor(prompt, cwd) {
+  const text = typed(prompt);
+  const named = appsInRequest(text);
+  if ((named.length && named[0] !== 'any') || !(named.length || buildsFromDocument(text))) return named;
+  return [...appsInText(namedDocuments(prompt, cwd).join('\n')), ...named].slice(0, 1);
 }
 
 // Reason: "build what docs/PRODUCT.md describes" names no kind of work; the document does. One mention is chance.
@@ -76,6 +89,7 @@ export function handle(event) {
     const added = isProduct(name) ? withoutComments(newText(event.tool_input, event.tool_response?.originalFile)) : '';
     found = added.trim() ? kindsOf(name, added) : [];
   }
+  const apps = isPrompt ? appsFor(event.prompt, event.cwd) : [];
   const all = read(sid, 'todo').filter((r) => r.a === agent);
   const past = all.slice(all.findLastIndex((r) => r.reset) + 1);
   const shown = new Set(past.filter((r) => r.s).map((r) => r.k));
@@ -86,11 +100,13 @@ export function handle(event) {
     append(sid, 'todo', { a: agent, k });
   }
   // Reason: what is left over belongs to the work, so it waits for the next edit and not for the next question.
-  if (isPrompt && !found.length) return '';
   // Reason: a list that cannot be noted as shown would come back with every edit.
-  const now = [...due].slice(0, MAX_LISTS).filter((k) => append(sid, 'todo', { a: agent, k, s: 1 }));
-  if (!now.length) return '';
+  const now = (isPrompt && !found.length ? [] : [...due]).slice(0, MAX_LISTS).filter((k) => append(sid, 'todo', { a: agent, k, s: 1 }));
+  const files = apps.filter((a) => !shown.has(`app:${a}`) && append(sid, 'todo', { a: agent, k: `app:${a}`, s: 1 })).map(appFile);
+  const guide = files.length ? `Read before planning: ${files.map((f) => `"${f}"`).join(' and ')}. ${files[0].endsWith('SKILL.md') ? 'It names the file for each type of app; read the one that fits.' : 'It lists what this type of app needs at each stage, and which fix fits which problem.'}` : '';
+  if (!now.length) return guide && `skarlet-kit: ${guide}`;
   return [
+    ...(guide ? [guide] : []),
     `skarlet-kit to-do list${now.length > 1 ? 's' : ''} for this work. ${isPrompt ? 'Plan them in from the start where they fit the request.' : 'Go through them before you call it done.'}`,
     render(now),
     `These lines count as asked for, also where the request or its specification does not mention them, as long as they change no answer it promises. Do each one that applies, in the smallest form that holds, with a test; what the project already has is only checked. What needs an account, money or a decision by the owner: build your side, ask once. Your last message names each line under "Once per project" that is not in place, with what happens without it. Other kinds: node "${SCRIPT}"`,

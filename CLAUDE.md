@@ -20,6 +20,7 @@ Claude Code plugin with the owner's engineering standards: skills, review agents
 - No `version` field in the manifests: every merged commit is an update (D12).
 - A new skill needs a route in `hooks/skill-router.mjs`; the router test fails without one.
 - What a kind of work needs belongs in `skills/ci-cd/templates/scripts/todo-lists.mjs`, one line each; a new kind needs a matching and a quiet case in `todo.test.mjs`. Hook, local reviewer and pipeline all read this one file.
+- What a type of app needs belongs in `skills/app-types/references/<type>.md`; a new type needs an entry in `hooks/lib/app-types.mjs`, a row in the skill's index and a test case. Every number there has a source or is judgement, and store rules and laws carry the date they were read.
 - A bold rule ID (`**CT-PY-01**`) in a reference is what `code-guide` cites; keep it when editing the rule, and a new signal in `hooks/code-signals.mjs` needs its ID and a matching and a quiet test case.
 - Quote a skill description that contains `: `; unquoted, the YAML fails and the skill loads without a description.
 - `skills/ci-cd/templates/` is copied into other repositories: scripts there use Node built-ins only, and actions are pinned to SHAs.
